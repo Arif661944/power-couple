@@ -294,3 +294,21 @@ body[data-theme="d"] .rank-big { border-radius: 26px; font-style: italic; font-w
 .mgrid .mp { background: var(--tint2); color: var(--ink); }
 .mgrid .mp.full { background: var(--tint1); opacity: 1; }
 .mgrid .mp.full .mp-name, .mgrid .mp.full .mp-pts { opacity: 0.55; }
+
+/* ---------- category tiles & pages ---------- */
+.cat-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cat-tile { min-height: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px 4px; background: var(--panel); border: 3px solid var(--ink); color: var(--ink); text-align: center; }
+.cat-tile svg { color: var(--accent); }
+.cat-tile b { font-size: 13px; line-height: 1.1; }
+.cat-tile small { font-size: 11px; color: var(--muted); }
+.cat-tile.all { background: var(--tint1); }
+.cat-tile.all small { color: var(--plus); }
+body[data-theme="e1"] .cat-tile b { font-family: var(--head); font-weight: 400; }
+body[data-theme="d"] .cat-tile { border-width: 1.5px; border-radius: 22px; }
+body[data-theme="d"] .cat-tile b { font-family: var(--head); font-style: italic; font-size: 17px; font-weight: 700; }
+.cat-head { display: flex; align-items: center; gap: 10px; }
+.cat-head > div { display: flex; flex-direction: column; min-width: 0; }
+.cat-head .icon-btn { margin-left: -10px; }
+.cat-badge { width: 52px; height: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--accent); color: var(--on-accent); border: 2px solid var(--ink); }
+body[data-theme="d"] .cat-badge { border-radius: 26px; border-width: 1.5px; }
+.cat-switch { display: flex; flex-wrap: wrap; gap: 4px 16px; }

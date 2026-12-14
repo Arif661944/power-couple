@@ -1,7 +1,7 @@
 import { createStore, newCode, uid, migrateSettings } from './store.js';
 import {
   dayKey, parseDay, addDays, fmtMin, signed, other, DAY_NAMES,
-  RANKS, questMult, CAT, CAT_ORDER, screenAllowance, checkinPoints, compute as computeAll, CHAMP_BONUS,
+  RANKS, questMult, CAT, screenAllowance, checkinPoints, compute as computeAll, CHAMP_BONUS,
 } from './logic.js';
 
 // ================= state & helpers =================
@@ -18,6 +18,7 @@ let store = null;
 let data = null;                  // { settings, entries, mode, push }
 let tab = 'home';
 let weekSub = 'review';
+let currentCat = 'body';
 let reviewWeek = null;
 let pendingRender = false;
 const onboard = { step: 'side', me: null, myName: '', partnerName: '', joinCode: '' };
@@ -49,7 +50,7 @@ function render() {
   document.body.dataset.theme = prefs.theme || (prefs.me === 'p2' ? 'd' : 'e1');
   if (!data) return;
   const c = compute();
-  const views = { home: isD() ? homeD : homeE1, check: screenCheck, shop: screenShop, week: screenWeek, settings: screenSettings, rules: screenRules };
+  const views = { home: isD() ? homeD : homeE1, cat: screenCategory, check: screenCheck, shop: screenShop, week: screenWeek, settings: screenSettings, rules: screenRules };
   $app.innerHTML = (views[tab] || views.home)(c) + nav();
   afterRender(c);
 }
@@ -80,7 +81,7 @@ function nav() {
     ? { home: 'Counter', check: 'Check-up', shop: 'Shelf', week: 'Ledger' }
     : { home: 'ARC', check: 'CHECK-IN', shop: 'SHOP', week: 'WEEK' };
   return `<nav class="nav"><div class="nav-inner">${Object.entries(L).map(([k, v]) =>
-    `<button class="nav-btn${tab === k ? ' on' : ''}" data-act="tab" data-tab="${k}" aria-current="${tab === k ? 'page' : 'false'}">${v}</button>`).join('')}</div></nav>`;
+    `<button class="nav-btn${tab === k || (tab === 'cat' && k === 'home') ? ' on' : ''}" data-act="tab" data-tab="${k}" aria-current="${tab === k ? 'page' : 'false'}">${v}</button>`).join('')}</div></nav>`;
 }
 const gear = () => `<button class="icon-btn" data-act="tab" data-tab="settings" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`;
 
@@ -93,10 +94,45 @@ function rankBlock(c, cls = '') {
     <div class="meter-sub"><span>${next ? `Next: ${next.r} · ${esc(rankName(i + 1))} at ${next.min} XP. ${esc(next.perk)}` : 'Max rank.'}</span></div>
   </section>`;
 }
-function groupedQuests() {
+const CAT_ICONS = {
+  body: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+  mind: '<path d="M12 5a3 3 0 0 0-5.9.8A3 3 0 0 0 4 11a3 3 0 0 0 1.5 5.2A3 3 0 0 0 12 18m0-13a3 3 0 0 1 5.9.8A3 3 0 0 1 20 11a3 3 0 0 1-1.5 5.2A3 3 0 0 1 12 18m0-13v13"/>',
+  care: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+  other: '<circle cx="12" cy="12" r="8"/>',
+};
+const catIcon = (k, size = 28) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CAT_ICONS[k] || CAT_ICONS.other}</svg>`;
+function catGroups() {
   const groups = {};
-  for (const q of myQuests()) (groups[q.cat || 'other'] ||= []).push(q);
-  return CAT_ORDER.filter((k) => groups[k]).map((k) => [k, groups[k]]);
+  for (const q of myQuests()) { const k = q.cat === 'life' ? 'home' : (q.cat || 'other'); (groups[k] ||= []).push(q); }
+  return ['body', 'mind', 'care', 'home', 'other'].filter((k) => groups[k]).map((k) => [k, groups[k]]);
+}
+function catTiles(c) {
+  const my = c.P[c.me];
+  return `<section class="cat-tiles">${catGroups().map(([k, qs]) => {
+    const done = qs.filter((q) => (my.todayCounts[q.id] || 0) >= (q.max || 1)).length;
+    return `<button class="cat-tile${done === qs.length ? ' all' : ''}" data-act="open-cat" data-v="${k}">${catIcon(k)}<b>${CAT[k]}</b><small>${done}/${qs.length} today</small></button>`;
+  }).join('')}</section>`;
+}
+function questList(c, qs) {
+  const my = c.P[c.me], mult = questMult(my.rank);
+  if (isD()) return `<div class="doses">${qs.map((q) => {
+    const n = my.todayCounts[q.id] || 0, max = q.max || 1, full = n >= max;
+    return `<button class="dose${n ? ' taken' : ''}" data-act="log" data-id="${esc(q.id)}">${capsule(full)}<span class="dose-name">${esc(q.label)}</span><span class="dose-pts">${full ? '✓' : `+${Math.round(q.pts * mult)}${max > 1 ? ` ${n}/${max}` : ''}`}</span></button>`;
+  }).join('')}</div>`;
+  return `<div class="mgrid">${qs.map((q) => {
+    const n = my.todayCounts[q.id] || 0, max = q.max || 1, full = n >= max;
+    return `<button class="mp${full ? ' full' : ''}" data-act="log" data-id="${esc(q.id)}"><span class="mp-name">${esc(q.label)}</span><span class="mp-pts">+${Math.round(q.pts * mult)}${max > 1 ? ` · ${n}/${max}` : ''}</span>${full ? '<span class="stamp">CLEAR!</span>' : ''}</button>`;
+  }).join('')}</div>`;
+}
+function screenCategory(c) {
+  const g = catGroups().find(([k]) => k === currentCat) || catGroups()[0];
+  if (!g) return '<p class="muted">No quests yet.</p>';
+  const [k, qs] = g, my = c.P[c.me];
+  const earned = qs.reduce((a, q) => a + (my.todayCounts[q.id] || 0) * Math.round(q.pts * questMult(my.rank)), 0);
+  return `<div class="cat-head"><button class="icon-btn" data-act="tab" data-tab="home" aria-label="Back">${'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'}</button><span class="cat-badge">${catIcon(k, 30)}</span><div><h2 class="screen-title">${isD() ? CAT[k] : CAT[k].toUpperCase()}</h2><span class="muted small">+${earned} today from ${CAT[k].toLowerCase()}</span></div></div>
+  ${questList(c, qs)}
+  <div class="cat-switch">${catGroups().filter(([x]) => x !== k).map(([x]) => `<button class="link" data-act="open-cat" data-v="${x}">${CAT[x]} →</button>`).join('')}</div>`;
 }
 
 // ----- E1: Training Arc (dark manga) -----
@@ -104,13 +140,6 @@ function homeE1(c) {
   const my = c.P[c.me], th = c.P[c.them];
   const diff = my.week - th.week;
   const bubble = diff < 0 ? `${-diff} behind. Not done yet!` : diff > 0 ? `${diff} ahead. Keep the pressure on!` : 'Dead even. Your move.';
-  const mult = questMult(my.rank);
-  const groups = groupedQuests().map(([cat, qs]) => `<div class="sec-title"><span>${CAT[cat].toUpperCase()}</span></div><div class="mgrid">${qs.map((q) => {
-    const n = my.todayCounts[q.id] || 0, max = q.max || 1, full = n >= max;
-    return `<button class="mp${full ? ' full' : ''}" data-act="log" data-id="${esc(q.id)}">
-      <span class="mp-name">${esc(q.label)}</span><span class="mp-pts">+${Math.round(q.pts * mult)}${max > 1 ? ` · ${n}/${max}` : ''}</span>
-      ${full ? '<span class="stamp">CLEAR!</span>' : ''}</button>`;
-  }).join('')}</div>`).join('');
   return `
   <header class="e1-head">
     <div><span class="kicker">修行編 · CHAPTER ${c.chapter}</span><h1>TRAINING ARC</h1></div>
@@ -125,18 +154,13 @@ function homeE1(c) {
     <span class="rv-week">THIS WEEK</span>
   </section>
   ${rankBlock(c)}
-  <section class="quests">${groups}</section>`;
+  ${catTiles(c)}`;
 }
 
 // ----- D: The Apothecary -----
 function homeD(c) {
   const my = c.P[c.me], th = c.P[c.them];
   const line = data.settings.lines?.[c.them];
-  const mult = questMult(my.rank);
-  const groups = groupedQuests().map(([cat, qs]) => `<div class="sec-title"><span>${CAT[cat].toUpperCase()}</span></div><div class="doses">${qs.map((q) => {
-    const n = my.todayCounts[q.id] || 0, max = q.max || 1, full = n >= max;
-    return `<button class="dose${n ? ' taken' : ''}" data-act="log" data-id="${esc(q.id)}">${capsule(full)}<span class="dose-name">${esc(q.label)}</span><span class="dose-pts">${full ? '✓' : `+${Math.round(q.pts * mult)}${max > 1 ? ` ${n}/${max}` : ''}`}</span></button>`;
-  }).join('')}</div>`).join('');
   const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase();
   return `
   <header class="d-head"><div class="d-top">${gear()}</div><span class="kicker">A DISPENSARY FOR TWO</span><h1>The Apothecary</h1></header>
@@ -148,7 +172,7 @@ function homeD(c) {
     </div>
   </section>
   ${rankBlock(c, 'd-meter')}
-  <section class="quests">${groups}</section>
+  ${catTiles(c)}
   <section class="line-box">
     <span class="kicker">A LINE FROM ${esc(nameOf(c.them)).toUpperCase()}</span>
     <p class="line-text">${line?.text ? esc(line.text) : 'Nothing yet.'}</p>
@@ -487,6 +511,7 @@ async function addEntry(e, msg, alert) {
 const actions = {
   tab: (d) => { tab = d.tab; render(); window.scrollTo(0, 0); },
   sub: (d) => { weekSub = d.v; render(); },
+  'open-cat': (d) => { currentCat = d.v; tab = 'cat'; render(); window.scrollTo(0, 0); },
   'review-week': (d) => { reviewWeek = d.v; render(); },
   log: (d) => {
     const q = (data.settings.quests || []).find((x) => x.id === d.id); if (!q) return;
