@@ -91,7 +91,7 @@ export function compute(settings, allEntries, me, now = Date.now()) {
   const startDay = dayKey(Math.max(resetAt, settings.createdAt || 0) || now);
   const mk = () => ({
     xp: 0, bal: 0, weekly: {}, todayCounts: {}, todayEarn: 0, checkinDays: new Set(), checkinByDay: {}, treatWeek: {},
-    checkinToday: null, slipsByWeek: {}, questCount: {}, questByWeek: {}, earnByDay: {}, champWins: 0,
+    checkinToday: null, slipsByWeek: {}, questCount: {}, questByWeek: {}, earnByDay: {}, champWins: 0, todayGain: 0, todayLoss: 0, todaySlips: 0,
   });
   const P = { p1: mk(), p2: mk() };
   const addW = (p, wk, v) => { p.weekly[wk] = (p.weekly[wk] || 0) + v; };
@@ -108,12 +108,12 @@ export function compute(settings, allEntries, me, now = Date.now()) {
         p.questCount[id] = (p.questCount[id] || 0) + 1;
         const qw = (p.questByWeek[wk] ||= {}); qw[id] = (qw[id] || 0) + 1;
       }
-      if (day === today) { p.todayEarn += pts; if (id) p.todayCounts[id] = (p.todayCounts[id] || 0) + 1; }
+      if (day === today) { p.todayEarn += pts; p.todayGain += pts; if (id) p.todayCounts[id] = (p.todayCounts[id] || 0) + 1; }
     } else if (e.kind === 'checkin') {
       p.xp += pts; p.bal += pts; addW(p, wk, pts);
       p.earnByDay[day] = (p.earnByDay[day] || 0) + pts;
       p.checkinDays.add(day); p.checkinByDay[day] = e;
-      if (day === today) { p.checkinToday = e; p.todayEarn += pts; }
+      if (day === today) { p.checkinToday = e; p.todayEarn += pts; if (pts >= 0) p.todayGain += pts; else p.todayLoss += -pts; }
     } else if (e.kind === 'spend') {
       p.bal -= pts;
       if (wk === thisWeek && e.treatId) p.treatWeek[e.treatId] = (p.treatWeek[e.treatId] || 0) + 1;
@@ -122,6 +122,7 @@ export function compute(settings, allEntries, me, now = Date.now()) {
       p.earnByDay[day] = (p.earnByDay[day] || 0) - pts;
       (p.slipsByWeek[wk] ||= []).push(e.treatId);
       if (wk === thisWeek && e.treatId) p.treatWeek[e.treatId] = (p.treatWeek[e.treatId] || 0) + 1;
+      if (day === today) { p.todayLoss += pts; p.todaySlips++; }
     }
   }
 

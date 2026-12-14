@@ -50,7 +50,7 @@ function render() {
   document.body.dataset.theme = prefs.theme || (prefs.me === 'p2' ? 'd' : 'e1');
   if (!data) return;
   const c = compute();
-  const views = { home: isD() ? homeD : homeE1, cat: screenCategory, check: screenCheck, shop: screenShop, week: screenWeek, settings: screenSettings, rules: screenRules };
+  const views = { home: isD() ? homeD : homeE1, cat: screenCategory, slips: screenSlips, badges: screenBadges, ranks: screenRanks, check: screenCheck, shop: screenShop, week: screenWeek, settings: screenSettings, rules: screenRules };
   $app.innerHTML = (views[tab] || views.home)(c) + nav();
   afterRender(c);
 }
@@ -81,24 +81,27 @@ function nav() {
     ? { home: 'Counter', check: 'Check-up', shop: 'Shelf', week: 'Ledger' }
     : { home: 'ARC', check: 'CHECK-IN', shop: 'SHOP', week: 'WEEK' };
   return `<nav class="nav"><div class="nav-inner">${Object.entries(L).map(([k, v]) =>
-    `<button class="nav-btn${tab === k || (tab === 'cat' && k === 'home') ? ' on' : ''}" data-act="tab" data-tab="${k}" aria-current="${tab === k ? 'page' : 'false'}">${v}</button>`).join('')}</div></nav>`;
+    `<button class="nav-btn${tab === k || (['cat', 'slips', 'badges', 'ranks'].includes(tab) && k === 'home') ? ' on' : ''}" data-act="tab" data-tab="${k}" aria-current="${tab === k ? 'page' : 'false'}">${v}</button>`).join('')}</div></nav>`;
 }
 const gear = () => `<button class="icon-btn" data-act="tab" data-tab="settings" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`;
 
 function rankBlock(c, cls = '') {
   const my = c.P[c.me], i = my.rank, next = RANKS[i + 1];
   const segs = next ? Math.max(0, Math.min(10, Math.floor(((my.xp - RANKS[i].min) / (next.min - RANKS[i].min)) * 10))) : 10;
-  return `<section class="meter-wrap rank-card ${cls}">
-    <div class="rank-line"><span class="rank-big">${RANKS[i].r}</span><div><b>${esc(rankName(i))}</b><span class="muted small">${Math.max(0, my.xp)} XP · ${my.bal} pts to spend</span></div></div>
-    <div class="meter">${Array.from({ length: 10 }, (_, k) => `<i class="${k < segs ? 'f' : ''}${k === segs - 1 ? ' last' : ''}"></i>`).join('')}</div>
-    <div class="meter-sub"><span>${next ? `Next: ${next.r} · ${esc(rankName(i + 1))} at ${next.min} XP. ${esc(next.perk)}` : 'Max rank.'}</span></div>
-  </section>`;
+  return `<button class="meter-wrap rank-card ${cls}" data-act="tab" data-tab="ranks" aria-label="See all ranks">
+    <span class="rank-line"><span class="rank-big">${RANKS[i].r}</span><span class="rank-txt"><b>${esc(rankName(i))}</b><span class="muted small">${Math.max(0, my.xp)} XP · ${my.bal} pts to spend</span></span><span class="go">›</span></span>
+    <span class="meter">${Array.from({ length: 10 }, (_, k) => `<i class="${k < segs ? 'f' : ''}${k === segs - 1 ? ' last' : ''}"></i>`).join('')}</span>
+    <span class="meter-sub"><span>${next ? `Next: rank ${next.r} at ${next.min} XP` : 'Max rank.'}</span></span>
+  </button>`;
 }
 const CAT_ICONS = {
   body: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
   mind: '<path d="M12 5a3 3 0 0 0-5.9.8A3 3 0 0 0 4 11a3 3 0 0 0 1.5 5.2A3 3 0 0 0 12 18m0-13a3 3 0 0 1 5.9.8A3 3 0 0 1 20 11a3 3 0 0 1-1.5 5.2A3 3 0 0 1 12 18m0-13v13"/>',
   care: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+  slips: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/>',
+  rank: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  badges: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8z"/>',
   other: '<circle cx="12" cy="12" r="8"/>',
 };
 const catIcon = (k, size = 28) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CAT_ICONS[k] || CAT_ICONS.other}</svg>`;
@@ -112,7 +115,10 @@ function catTiles(c) {
   return `<section class="cat-tiles">${catGroups().map(([k, qs]) => {
     const done = qs.filter((q) => (my.todayCounts[q.id] || 0) >= (q.max || 1)).length;
     return `<button class="cat-tile${done === qs.length ? ' all' : ''}" data-act="open-cat" data-v="${k}">${catIcon(k)}<b>${CAT[k]}</b><small>${done}/${qs.length} today</small></button>`;
-  }).join('')}</section>`;
+  }).join('')}
+  <button class="cat-tile slips-tile" data-act="tab" data-tab="slips">${catIcon('slips')}<b>Slips</b><small>${my.todaySlips ? `${my.todaySlips} today` : 'none today'}</small></button>
+  <button class="cat-tile" data-act="tab" data-tab="badges">${catIcon('badges')}<b>Badges</b><small>${my.badges.filter((b) => b.got).length}/${my.badges.length}</small></button>
+  </section>`;
 }
 function questList(c, qs) {
   const my = c.P[c.me], mult = questMult(my.rank);
@@ -135,6 +141,8 @@ function screenCategory(c) {
   <div class="cat-switch">${catGroups().filter(([x]) => x !== k).map(([x]) => `<button class="link" data-act="open-cat" data-v="${x}">${CAT[x]} →</button>`).join('')}</div>`;
 }
 
+const delta = (p) => `<span class="delta">${p.todayGain ? `<i class="g">+${p.todayGain}</i>` : ''}${p.todayLoss ? `<i class="r">−${p.todayLoss}</i>` : ''}${!p.todayGain && !p.todayLoss ? '<i class="z">±0 today</i>' : ''}</span>`;
+
 // ----- E1: Training Arc (dark manga) -----
 function homeE1(c) {
   const my = c.P[c.me], th = c.P[c.them];
@@ -147,11 +155,11 @@ function homeE1(c) {
   </header>
   <section class="rival" aria-label="This week's score">
     <div class="rv-left"></div><div class="rv-right"></div>
-    <div class="rv-me"><span>${esc(nameOf(c.me)).toUpperCase()}</span><b>${my.week}</b></div>
+    <div class="rv-me"><span>${esc(nameOf(c.me)).toUpperCase()}</span><b>${my.week}</b>${delta(my)}</div>
     <div class="bubble">${esc(bubble)}</div>
-    <div class="rv-them"><span>${esc(nameOf(c.them)).toUpperCase()} · ${RANKS[th.rank].r}</span><b>${th.week}</b></div>
+    <div class="rv-them"><span>${esc(nameOf(c.them)).toUpperCase()} · ${RANKS[th.rank].r}</span><b>${th.week}</b>${delta(th)}</div>
     <span class="sfx" aria-hidden="true">ゴゴゴ</span><span class="vs">VS</span>
-    <span class="rv-week">THIS WEEK</span>
+    
   </section>
   ${rankBlock(c)}
   ${catTiles(c)}`;
@@ -160,24 +168,18 @@ function homeE1(c) {
 // ----- D: The Apothecary -----
 function homeD(c) {
   const my = c.P[c.me], th = c.P[c.them];
-  const line = data.settings.lines?.[c.them];
   const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase();
   return `
   <header class="d-head"><div class="d-top">${gear()}</div><span class="kicker">A DISPENSARY FOR TWO</span><h1>The Apothecary</h1></header>
   <section class="rx">
     <div class="rx-top"><span>℞ THIS WEEK</span><span>${date}</span></div>
     <div class="rx-grid">
-      <div><span class="rx-k">${esc(nameOf(c.me)).toUpperCase()}</span><b class="rx-n accent">${my.week}</b></div>
-      <div><span class="rx-k">${esc(nameOf(c.them)).toUpperCase()} · ${esc(RANKS[th.rank].r)}</span><b class="rx-n">${th.week}</b></div>
+      <div><span class="rx-k">${esc(nameOf(c.me)).toUpperCase()}</span><b class="rx-n accent">${my.week}</b>${delta(my)}</div>
+      <div><span class="rx-k">${esc(nameOf(c.them)).toUpperCase()} · ${esc(RANKS[th.rank].r)}</span><b class="rx-n">${th.week}</b>${delta(th)}</div>
     </div>
   </section>
   ${rankBlock(c, 'd-meter')}
-  ${catTiles(c)}
-  <section class="line-box">
-    <span class="kicker">A LINE FROM ${esc(nameOf(c.them)).toUpperCase()}</span>
-    <p class="line-text">${line?.text ? esc(line.text) : 'Nothing yet.'}</p>
-    <button class="link" data-act="write-line">Leave a line for ${esc(nameOf(c.them))} →</button>
-  </section>`;
+  ${catTiles(c)}`;
 }
 const capsule = (filled) => `<svg aria-hidden="true" width="24" height="12" viewBox="0 0 24 12"><rect x=".75" y=".75" width="22.5" height="10.5" rx="5.25" fill="${filled ? 'var(--accent)' : 'var(--panel)'}" stroke="var(--ink)" stroke-width="1.5"/><path d="M6 .75h6v10.5H6A5.25 5.25 0 0 1 6 .75z" fill="var(--accent)"/></svg>`;
 
@@ -193,10 +195,6 @@ function screenCheck(c) {
   const v = ex || ci;
   const chip = (field, val, label) => `<button class="chip${v[field] === val ? ' on' : ''}" data-act="ci-set" data-f="${field}" data-v="${val}" aria-pressed="${v[field] === val}"${ex ? ' disabled' : ''}>${label}</button>`;
   const toggle = (field, label) => `<button class="min-row" data-act="ci-toggle" data-f="${field}"${ex ? ' disabled' : ''}><span class="tick${v[field] ? ' ok' : ''}" aria-hidden="true">${v[field] ? '✓' : ''}</span><span>${label}</span></button>`;
-  const slips = (data.settings.treats || []).filter((t) => t.slip).map((t) => {
-    const st = treatState(t, c);
-    return `<button class="item slip-item" data-act="slip" data-id="${esc(t.id)}"><span class="item-main">${esc(t.label)}<small>${st.used}/${t.cap} this week${st.capped ? ' · over the limit: double' : ''}</small></span><span class="pts minus">−${st.slip}</span></button>`;
-  }).join('');
   const r = checkinPoints(v, allow);
   return `<h2 class="screen-title">${isD() ? 'Check-up' : 'CHECK-IN'}</h2>
   <div class="card">
@@ -210,36 +208,58 @@ function screenCheck(c) {
     <div class="preview">${r.parts.map(([l, p]) => `<div class="pv-row"><span>${esc(l)}</span><b class="${p < 0 ? 'minus' : p > 0 ? 'plus' : ''}">${signed(p)}</b></div>`).join('')}<div class="pv-row total"><span>Total</span><b>${signed(r.pts)}</b></div></div>
     ${ex ? '<button class="btn wide" data-act="ci-redo">Redo today\'s check-in</button>' : `<button class="btn primary wide" data-act="save-checkin" data-allow="${allow}">Save check-in</button>`}
     <p class="muted small">Screen time is in iPhone Settings → Screen Time. Don't count calls with each other.</p>
-  </div>
-  <h3 class="sub-title">${isD() ? 'Side effects · log a slip' : 'SLIPS · be honest'}</h3>
-  <p class="muted small">Happened without planning it? Tap it. Planning it in the ${isD() ? 'Shelf' : 'shop'} first is about half the price.</p>
-  <div class="list">${slips}</div>`;
+  </div>`;
 }
 
 // ----- Shop / Shelf -----
+function treatTile(t, c, mode) {
+  const st = treatState(t, c), my = c.P[c.me];
+  if (mode === 'slip') return `<button class="tile slip" data-act="slip" data-id="${esc(t.id)}"><b>${esc(t.label)}</b><span class="tile-pts minus">−${st.slip}</span><small>${st.used}/${t.cap} this week${st.capped ? ' · ×2' : ''}</small></button>`;
+  const why = st.locked ? `Rank ${RANKS[t.rank].r}` : st.capped ? 'Limit reached' : st.notToday ? 'Fri–Sun' : st.poor ? `${st.price - my.bal} more` : `${st.used}/${t.cap} this week`;
+  return `<button class="tile${st.canPlan ? '' : ' locked'}" data-act="plan" data-id="${esc(t.id)}"><b>${esc(t.label)}</b><span class="tile-pts">${st.price}</span><small>${why}</small></button>`;
+}
 function screenShop(c) {
   const my = c.P[c.me];
   const groups = { food: 'Food', drinks: 'Drinks', fun: 'Downtime', unlock: 'Rank unlocks' };
   const html = Object.entries(groups).map(([g, title]) => {
     const ts = (data.settings.treats || []).filter((t) => (t.group || 'fun') === g);
-    if (!ts.length) return '';
-    return `<h3 class="sub-title">${title}</h3><div class="list">${ts.map((t) => {
-      const st = treatState(t, c);
-      const why = st.locked ? `Unlocks at rank ${RANKS[t.rank].r}` : st.capped ? `Weekly limit reached (${t.cap})` : st.notToday ? 'Only Fri–Sun' : st.poor ? `${st.price - my.bal} more pts needed` : `${st.used}/${t.cap} this week`;
-      return `<button class="item${st.canPlan ? '' : ' locked'}" data-act="plan" data-id="${esc(t.id)}"><span class="item-main">${esc(t.label)}<small>${why}</small></span><span class="pts">${st.price}</span></button>`;
-    }).join('')}</div>`;
+    return ts.length ? `<div class="sec-title"><span>${title.toUpperCase()}</span></div><div class="tiles">${ts.map((t) => treatTile(t, c)).join('')}</div>` : '';
   }).join('');
   return `<h2 class="screen-title">${isD() ? 'The Shelf' : 'SHOP'}</h2>
   <p class="muted">You have <b>${my.bal}</b> pts. ${c.weekend ? 'Weekend prices are on.' : 'Cheaper on weekends.'}</p>
   ${html}`;
 }
+const backHead = (icon, title, sub) => `<div class="cat-head"><button class="icon-btn" data-act="tab" data-tab="home" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="cat-badge">${catIcon(icon, 30)}</span><div><h2 class="screen-title">${title}</h2><span class="muted small">${sub}</span></div></div>`;
+function screenSlips(c) {
+  const my = c.P[c.me];
+  const ts = (data.settings.treats || []).filter((t) => t.slip);
+  return `${backHead('slips', isD() ? 'Slips' : 'SLIPS', my.todayLoss ? `−${my.todayLoss} today` : 'Be honest. Planning it in the shop first is half the price.')}
+  <div class="tiles">${ts.map((t) => treatTile(t, c, 'slip')).join('')}</div>
+  <p class="muted small">Over the weekly limit, a slip counts double.</p>`;
+}
+function screenBadges(c) {
+  const my = c.P[c.me], th = c.P[c.them];
+  const got = my.badges.filter((b) => b.got).length;
+  return `${backHead('badges', isD() ? 'Badges' : 'BADGES', `${got}/${my.badges.length} unlocked · ${esc(nameOf(c.them))}: ${th.badges.filter((b) => b.got).length}`)}
+  <div class="badges">${my.badges.map((b) => `<div class="badge${b.got ? ' got' : ''}"><span class="b-icon" aria-hidden="true">${b.got ? '★' : '☆'}</span><b>${esc(b.name)}</b><small>${esc(b.desc)}</small><span class="b-xp">+${b.xp} XP</span></div>`).join('')}</div>`;
+}
+function screenRanks(c) {
+  const my = c.P[c.me];
+  return `${backHead('rank', isD() ? 'Titles' : 'RANKS', `${Math.max(0, my.xp)} XP`)}
+  <div class="list">${RANKS.map((r, i) => {
+    const reached = my.rank >= i, current = my.rank === i;
+    return `<div class="rank-row${reached ? ' reached' : ' locked'}${current ? ' current' : ''}"><span class="rank-big">${reached ? r.r : '?'}</span><span class="rank-txt"><b>${reached ? esc(rankName(i)) : '? ? ?'}${current ? ' · you' : ''}</b><small>${reached ? esc(r.perk) : 'Hidden until you reach it'}</small></span><span class="pts">${r.min}</span></div>`;
+  }).join('')}</div>
+  <p class="muted small">XP = everything you've earned minus slips. Planned treats don't cost XP.</p>`;
+}
 
 // ----- WEEK / Ledger: review, badges, history -----
 function screenWeek(c) {
-  const subs = { review: isD() ? 'Review' : 'REVIEW', badges: isD() ? 'Badges' : 'BADGES', history: isD() ? 'History' : 'LOG' };
-  const body = { review: weekReview, badges: weekBadges, history: weekHistory }[weekSub](c);
+  if (!['review', 'history'].includes(weekSub)) weekSub = 'review';
+  const subs = { review: isD() ? 'Review' : 'REVIEW', history: isD() ? 'History' : 'LOG' };
+  const body = { review: weekReview, history: weekHistory }[weekSub](c);
   return `<div class="title-row"><h2 class="screen-title">${isD() ? 'The Ledger' : 'WEEK'}</h2>${gear()}</div>
-  <div class="subtabs three">${Object.entries(subs).map(([k, v]) => `<button class="sub${weekSub === k ? ' on' : ''}" data-act="sub" data-v="${k}">${v}</button>`).join('')}</div>
+  <div class="subtabs two">${Object.entries(subs).map(([k, v]) => `<button class="sub${weekSub === k ? ' on' : ''}" data-act="sub" data-v="${k}">${v}</button>`).join('')}</div>
   ${body}`;
 }
 function weekReview(c) {
@@ -290,12 +310,6 @@ function notes(c, wk) {
   if (!out.length) out.push('Strong week. Same again.');
   return `<div class="card"><h3 class="sub-title">${isD() ? 'Pharmacist\'s notes' : 'SENSEI\'S NOTES'}</h3>${out.map((t) => `<div class="sugg"><span>${esc(t)}</span></div>`).join('')}</div>`;
 }
-function weekBadges(c) {
-  const my = c.P[c.me], th = c.P[c.them];
-  const got = my.badges.filter((b) => b.got).length;
-  return `<p class="muted">${got}/${my.badges.length} unlocked · ${esc(nameOf(c.them))}: ${th.badges.filter((b) => b.got).length}/${th.badges.length}. Each one gives XP once.</p>
-  <div class="badges">${my.badges.map((b) => `<div class="badge${b.got ? ' got' : ''}"><span class="b-icon" aria-hidden="true">${b.got ? '★' : '☆'}</span><b>${esc(b.name)}</b><small>${esc(b.desc)}</small><span class="b-xp">+${b.xp} XP</span></div>`).join('')}</div>`;
-}
 function weekHistory(c) {
   const resetAt = Number(data.settings.resetAt) || 0;
   const shown = data.entries.filter((e) => ['earn', 'checkin', 'spend', 'slip'].includes(e.kind) && (e.ts || 0) >= resetAt).slice(0, 400);
@@ -312,8 +326,7 @@ function weekHistory(c) {
       <span class="pts ${val < 0 ? 'minus' : 'plus'}">${signed(val)}</span>
       ${mine ? `<button class="x" data-act="del" data-id="${esc(e.id)}" aria-label="Delete entry">×</button>` : ''}</div>`;
   }).join('')).join('');
-  return `${!isD() ? `<div class="card lines"><span class="kicker">A LINE FROM ${esc(nameOf(c.them)).toUpperCase()}</span><p class="line-text">${data.settings.lines?.[c.them]?.text ? esc(data.settings.lines[c.them].text) : 'Nothing yet.'}</p><button class="btn" data-act="write-line">Leave a line for ${esc(nameOf(c.them))}</button></div>` : ''}
-  ${list || '<p class="muted">Nothing logged yet.</p>'}`;
+  return `${list || '<p class="muted">Nothing logged yet.</p>'}`;
 }
 
 // ----- Rulebook -----
@@ -552,16 +565,6 @@ const actions = {
     const e = data.entries.find((x) => x.id === d.id); if (!e) return;
     openModal({ title: 'Delete this entry?', body: `<p>${esc(e.label)}</p>`,
       actions: [{ label: 'Keep it' }, { label: 'Delete', danger: true, run: () => { store.removeEntry(e.id); } }] });
-  },
-  'write-line': () => {
-    const cur = data.settings.lines?.[prefs.me]?.text || '';
-    openModal({ title: `A line for ${nameOf(other(prefs.me))}`, body: `<textarea class="input" id="line-in" rows="4" maxlength="240" placeholder="A line of a poem, a note, anything…">${esc(cur)}</textarea>`,
-      actions: [{ label: 'Cancel' }, { label: 'Leave it', primary: true, run: () => {
-        const text = $modal.querySelector('#line-in').value.trim();
-        store.updateSettings({ lines: { ...(data.settings.lines || {}), [prefs.me]: text ? { text, ts: Date.now() } : null } });
-        toast('Line left');
-        if (text) notifyPartner(`${nameOf(prefs.me)} left you a line`);
-      } }] });
   },
   'nq-set': (d) => { newQ = { ...newQ, [d.f]: d.f === 'pts' ? Number(d.v) : d.v }; const keep = $app.querySelector('#nq-label')?.value || ''; render(); const el = $app.querySelector('#nq-label'); if (el) el.value = keep; },
   'nq-add': () => {

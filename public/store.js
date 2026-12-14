@@ -34,23 +34,23 @@ export const DEFAULT_QUESTS = () => [
 // slip = penalty if it happened unplanned (doubled once over the weekly cap),
 // cap = max per week, rank = minimum rank index to unlock, weekendOnly = can only be planned Fri-Sun
 export const DEFAULT_TREATS = () => [
-  { id: 'sweet', label: 'Small sweet (a cookie, a bit of chocolate)', group: 'food', price: 10, weekend: 10, slip: 20, cap: 5, rank: 0 },
+  { id: 'sweet', label: 'Small sweet', group: 'food', price: 10, weekend: 10, slip: 20, cap: 5, rank: 0 },
   { id: 'dessert', label: 'Dessert', group: 'food', price: 25, weekend: 15, slip: 50, cap: 2, rank: 0 },
-  { id: 'soda', label: 'Sugary drink (soda, sweet coffee)', group: 'food', price: 15, weekend: 15, slip: 30, cap: 2, rank: 0 },
-  { id: 'takeout', label: 'Takeout / fast food meal', group: 'food', price: 50, weekend: 35, slip: 100, cap: 2, rank: 0 },
-  { id: 'beer', label: 'Beer / drink (each)', group: 'drinks', price: 15, weekend: 10, slip: 30, cap: 4, rank: 0, weekendOnly: true },
-  { id: 'gaming', label: 'Gaming session (2h)', group: 'fun', price: 30, weekend: 15, slip: 45, cap: 4, rank: 0 },
-  { id: 'show', label: 'Show / anime night (2 episodes)', group: 'fun', price: 25, weekend: 15, slip: 40, cap: 4, rank: 0 },
-  { id: 'lazy', label: 'Lazy morning (sleep in)', group: 'fun', price: 40, weekend: 25, slip: 60, cap: 1, rank: 0 },
-  { id: 'feast', label: 'Takeout + dessert night', group: 'unlock', price: 70, weekend: 55, slip: null, cap: 1, rank: 2 },
-  { id: 'marathon', label: 'Movie / anime marathon day', group: 'unlock', price: 90, weekend: 70, slip: null, cap: 1, rank: 2 },
-  { id: 'favor', label: 'Your partner owes you a favor', group: 'unlock', price: 80, weekend: 80, slip: null, cap: 1, rank: 2 },
-  { id: 'gift', label: 'A small gift from your partner', group: 'unlock', price: 250, weekend: 250, slip: null, cap: 1, rank: 4 },
-  { id: 'visitday', label: 'You plan a whole day of the next visit', group: 'unlock', price: 300, weekend: 300, slip: null, cap: 1, rank: 4 },
+  { id: 'soda', label: 'Sugary drink', group: 'food', price: 15, weekend: 15, slip: 30, cap: 2, rank: 0 },
+  { id: 'takeout', label: 'Takeout', group: 'food', price: 50, weekend: 35, slip: 100, cap: 2, rank: 0 },
+  { id: 'beer', label: 'Beer / drink', group: 'drinks', price: 15, weekend: 10, slip: 30, cap: 4, rank: 0, weekendOnly: true },
+  { id: 'gaming', label: 'Gaming 2h', group: 'fun', price: 30, weekend: 15, slip: 45, cap: 4, rank: 0 },
+  { id: 'show', label: 'Show night', group: 'fun', price: 25, weekend: 15, slip: 40, cap: 4, rank: 0 },
+  { id: 'lazy', label: 'Lazy morning', group: 'fun', price: 40, weekend: 25, slip: 60, cap: 1, rank: 0 },
+  { id: 'feast', label: 'Feast night', group: 'unlock', price: 70, weekend: 55, slip: null, cap: 1, rank: 2 },
+  { id: 'marathon', label: 'Marathon day', group: 'unlock', price: 90, weekend: 70, slip: null, cap: 1, rank: 2 },
+  { id: 'favor', label: 'A favor', group: 'unlock', price: 80, weekend: 80, slip: null, cap: 1, rank: 2 },
+  { id: 'gift', label: 'A small gift', group: 'unlock', price: 250, weekend: 250, slip: null, cap: 1, rank: 4 },
+  { id: 'visitday', label: 'Plan a visit day', group: 'unlock', price: 300, weekend: 300, slip: null, cap: 1, rank: 4 },
 ];
 
 export const DEFAULT_SETTINGS = () => ({
-  version: 4,
+  version: 5,
   createdAt: Date.now(),
   resetAt: 0,
   names: { p1: '', p2: '' },
@@ -62,12 +62,14 @@ export const DEFAULT_SETTINGS = () => ({
   treats: DEFAULT_TREATS(),
 });
 
-// Upgrade settings saved by older versions. v4 = the simple version: new quest list, and points start from 0.
+// Upgrade settings saved by older versions. Returns null when nothing changes.
+// v4 reset points to 0 and brought the new quest list; v5 shortens the treat names.
 export function migrateSettings(s) {
-  if (s && s.version >= 4) return null;
+  if (s && s.version >= 5) return null;
+  if (s && s.version === 4) return { ...s, version: 5, treats: DEFAULT_TREATS() };
   const d = DEFAULT_SETTINGS();
   const now = Date.now();
-  return { ...d, createdAt: now, resetAt: now, names: s?.names || d.names, lines: s?.lines || d.lines, treats: s?.treats || d.treats };
+  return { ...d, createdAt: now, resetAt: now, names: s?.names || d.names };
 }
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
