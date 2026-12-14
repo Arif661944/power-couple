@@ -9,18 +9,25 @@ const FIREBASE_VERSION = '10.12.2';
 
 // Point values come from the research summarised in the app's Rulebook screen.
 export const DEFAULT_QUESTS = () => [
-  // BODY: any one of these meets the weekday Daily Minimum
-  { id: 'cardio', label: 'Cardio / sport', pts: 20, cat: 'body', for: 'both', max: 3, type: 'minutes' },
-  { id: 'strength', label: 'Strength training', pts: 20, cat: 'body', for: 'both', max: 1, type: 'minutes' },
+  // BODY
+  { id: 'cardio', label: 'Workout 30+ min', pts: 20, cat: 'body', for: 'both', max: 1 },
+  { id: 'strength', label: 'Strength training', pts: 20, cat: 'body', for: 'both', max: 1 },
   { id: 'steps', label: '7,000+ steps', pts: 10, cat: 'body', for: 'both', max: 1 },
   // MIND
-  { id: 'deepwork', label: 'Deep study 60 min (phone in another room)', pts: 15, cat: 'mind', for: 'both', max: 2 },
-  { id: 'japanese', label: '日本語 practice 15 min', pts: 10, cat: 'mind', for: 'p1', max: 1 },
-  { id: 'cardtrick', label: 'Card trick practice 15 min', pts: 5, cat: 'mind', for: 'p1', max: 1 },
-  { id: 'poem', label: 'Write 15 min (poem / journal)', pts: 10, cat: 'mind', for: 'p2', max: 1 },
-  { id: 'book', label: 'Read a book 20 min (not on the phone)', pts: 5, cat: 'mind', for: 'both', max: 1 },
-  // LIFE
-  { id: 'cook', label: 'Cooked a home meal', pts: 10, cat: 'life', for: 'both', max: 2 },
+  { id: 'deepwork', label: 'Deep study 60 min', pts: 15, cat: 'mind', for: 'both', max: 2 },
+  { id: 'japanese', label: '日本語 15 min', pts: 10, cat: 'mind', for: 'p1', max: 1 },
+  { id: 'cardtrick', label: 'Card trick practice', pts: 5, cat: 'mind', for: 'p1', max: 1 },
+  { id: 'poem', label: 'Write a poem / journal', pts: 10, cat: 'mind', for: 'p2', max: 1 },
+  { id: 'book', label: 'Read a book 20 min', pts: 5, cat: 'mind', for: 'both', max: 1 },
+  // SELF-CARE
+  { id: 'teeth', label: 'Brush teeth', pts: 3, cat: 'care', for: 'both', max: 2 },
+  { id: 'skincare', label: 'Skincare', pts: 3, cat: 'care', for: 'both', max: 2 },
+  { id: 'bed', label: 'Make the bed', pts: 3, cat: 'care', for: 'both', max: 1 },
+  // HOME
+  { id: 'clean', label: 'Clean the house', pts: 15, cat: 'home', for: 'both', max: 1 },
+  { id: 'dishes', label: 'Do the dishes', pts: 5, cat: 'home', for: 'both', max: 2 },
+  { id: 'laundry', label: 'Do the laundry', pts: 5, cat: 'home', for: 'both', max: 1 },
+  { id: 'cook', label: 'Cook a home meal', pts: 10, cat: 'home', for: 'both', max: 2 },
 ];
 
 // price = planned weekday price, weekend = planned Sat/Sun price,
@@ -42,37 +49,25 @@ export const DEFAULT_TREATS = () => [
   { id: 'visitday', label: 'You plan a whole day of the next visit', group: 'unlock', price: 300, weekend: 300, slip: null, cap: 1, rank: 4 },
 ];
 
-export const DEFAULT_POT = () => ({ name: 'Next visit', target: 1000, date: '', reward: 'Something special together on the visit' });
-
 export const DEFAULT_SETTINGS = () => ({
-  version: 3,
+  version: 4,
   createdAt: Date.now(),
+  resetAt: 0,
   names: { p1: '', p2: '' },
   lines: { p1: null, p2: null },
-  stakePerDay: 10,
   screen: { weekday: 120, weekend: 180 },
-  activeTarget: 150,
   harder: true,
   tz: 'Europe/Istanbul',
-  pot: DEFAULT_POT(),
   quests: DEFAULT_QUESTS(),
   treats: DEFAULT_TREATS(),
 });
 
-// Upgrade settings saved by older versions of the app. Returns null when nothing changes.
+// Upgrade settings saved by older versions. v4 = the simple version: new quest list, and points start from 0.
 export function migrateSettings(s) {
-  if (s && s.version >= 3) return null;
+  if (s && s.version >= 4) return null;
   const d = DEFAULT_SETTINGS();
-  if (!s || !s.version || s.version < 2) {
-    return { ...d, createdAt: s?.createdAt || d.createdAt, names: s?.names || d.names, lines: s?.lines || d.lines };
-  }
-  // v2 -> v3: workouts become minutes-based; add pot, active target, difficulty.
-  const quests = (s.quests || d.quests).map((q) => {
-    if (q.id === 'cardio') return { ...q, label: 'Cardio / sport', type: 'minutes', max: 3 };
-    if (q.id === 'strength') return { ...q, label: 'Strength training', type: 'minutes', max: 1 };
-    return q;
-  });
-  return { ...s, version: 3, quests, activeTarget: s.activeTarget || 150, harder: s.harder ?? true, tz: s.tz || 'Europe/Istanbul', pot: s.pot || DEFAULT_POT() };
+  const now = Date.now();
+  return { ...d, createdAt: now, resetAt: now, names: s?.names || d.names, lines: s?.lines || d.lines, treats: s?.treats || d.treats };
 }
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';

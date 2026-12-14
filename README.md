@@ -75,7 +75,7 @@ The app runs small server functions on Netlify (in `netlify/functions/`). They n
 **a) A web push key (for notifications)**
 1. Firebase console → ⚙ **Project settings** → **Cloud Messaging** tab.
 2. Under **Web Push certificates** click **Generate key pair**.
-3. Copy the long key and send it to Claude (it's public, not a secret). It goes into `public/config.js` as `FIREBASE_VAPID_KEY`.
+3. ✅ Done: the key is in `public/config.js` as `FIREBASE_VAPID_KEY`.
 
 **b) A service account (lets the server read your space and send pushes)**
 1. Firebase console → ⚙ **Project settings** → **Service accounts** → **Generate new private key** → a `.json` file downloads. **Keep it private, don't send it to anyone (including Claude).**
@@ -86,8 +86,8 @@ The app runs small server functions on Netlify (in `netlify/functions/`). They n
 4. Netlify → **Deploys** → **Trigger deploy → Deploy site** (so the functions pick up the variables).
 
 **Then on each iPhone:** open the app from the home screen icon → Settings → **Turn on notifications on this phone** → Allow.
-- Reminders: 10:00 check-in, 11:00 "yesterday's check-in closes at noon", 21:00 Daily Minimum, Sunday 19:00 review & plans.
-- Partner alerts: when the other one logs a quest, a slip, a planned treat, adds to the pot, leaves a line or unlocks an achievement.
+- Reminders: 10:00 check-in, 21:00 if nothing logged today, Sunday 19:00 weekly review.
+- Partner alerts: when the other one logs a quest, a slip or a treat, leaves a line, adds a quest or unlocks an achievement.
 
 **Automatic steps:** Settings → *Automatic steps* shows the exact iPhone Shortcut to build (Find Health Samples → Calculate Statistics → Get Contents of URL), with your personal URL and code filled in.
 
@@ -95,19 +95,15 @@ The app runs small server functions on Netlify (in `netlify/functions/`). They n
 
 ---
 
-## How the game works (full version with sources: Rulebook screen in the app)
-- **Weekly stake:** every Monday you each get 70 pts (10/day). Miss your **Daily Minimum** and you lose that day's 10.
-- **Daily Minimum:** weekdays = check-in + one body quest (cardio, strength or 7k steps). Weekends = check-in only. Missed a check-in? Fill in yesterday until 12:00.
-- **Exercise in minutes:** 30 moderate min = 20 pts, vigorous counts double (max 40/session). Strength = 20 for a 20+ min session. Hitting the weekly active goal (150 min, rising with rank) = +25.
-- **Check-in:** screen time vs allowance (shrinks with rank), sleep 7–9h, phone out of bed, bed on time.
-- **If-then plans:** up to 5 a week ("If it's 7:30 on a weekday, then I run"). Each kept plan +5.
-- **Shop & slips:** planned treats cost about half of a slip, weekend prices are lower, weekly limits, slips past the limit cost double.
-- **Together:** weekly winner +20; both hit the minimum 5+ days = +30 each; a new **couple challenge** every week puts +80 in the shared **visit pot** (you can add points too, and claim the reward when it's full).
-- **Sunday review:** WEEK tab → Review: both of your stats, a day chart, and suggestions (one tap to apply).
-- **Ranks E→S:** rest tokens, bigger treats, ×1.1/×1.2 quests, and goals get gradually harder (can be turned off).
-- **Achievements:** 20 badges, each pays XP once. The habit counter aims for 66 days.
-
-Every number is editable in Settings.
+## How the game works (sources: "How the points work" in Settings)
+- **Home:** the versus panel (this week's scores), your rank, and all your quests. Tap a quest when it's done.
+- **Quests:** Body, Mind, Self-care (brush teeth, skincare, make the bed), Home (clean, dishes, laundry, cook). Each has a daily limit.
+- **Check-in:** tap yesterday's screen time and hours slept, plus two yes/no taps. Up to +25.
+- **Slips:** tap sugar, takeout, drinks etc. when they happened unplanned. Planning them in the shop is about half the price.
+- **Versus:** weekly scores reset Monday; the winner gets +20.
+- **Ranks E→S:** higher quest points, bigger treats, stricter screen allowance. **Achievements** pay XP once.
+- **Weekly review:** WEEK tab → Review.
+- The only thing you can change is adding quests (Settings → Add a quest).
 
 ## Files
 - `public/`: the app (`index.html`, `styles.css`, `app.js`, `logic.js` = game rules, `store.js` = data/sync, `config.js` = Firebase settings, `sw.js` = offline + push)
