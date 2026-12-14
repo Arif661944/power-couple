@@ -13,12 +13,16 @@ export const DEFAULT_QUESTS = () => [
   { id: 'cardio', label: 'Workout 30+ min', pts: 20, cat: 'body', for: 'both', max: 1 },
   { id: 'strength', label: 'Strength training', pts: 20, cat: 'body', for: 'both', max: 1 },
   { id: 'steps', label: '7,000+ steps', pts: 10, cat: 'body', for: 'both', max: 1 },
-  // MIND
-  { id: 'deepwork', label: 'Deep study 60 min', pts: 15, cat: 'mind', for: 'both', max: 2 },
-  { id: 'japanese', label: '日本語 15 min', pts: 10, cat: 'mind', for: 'p1', max: 1 },
+  // MIND (max: 0 = no daily limit)
+  { id: 'deepwork', label: 'Deep study 1h', pts: 15, cat: 'mind', for: 'both', max: 0 },
+  { id: 'book', label: 'Read a book 20 min', pts: 5, cat: 'mind', for: 'both', max: 1 },
+  { id: 'hobby', label: 'Hobby time 30 min', pts: 5, cat: 'mind', for: 'both', max: 2 },
+  { id: 'draw', label: 'Draw / paint', pts: 5, cat: 'mind', for: 'both', max: 1 },
+  { id: 'music', label: 'Play an instrument', pts: 5, cat: 'mind', for: 'both', max: 1 },
+  { id: 'puzzle', label: 'Puzzle / chess', pts: 5, cat: 'mind', for: 'both', max: 1 },
+  { id: 'skill', label: 'Learn a new skill', pts: 10, cat: 'mind', for: 'both', max: 1 },
   { id: 'cardtrick', label: 'Card trick practice', pts: 5, cat: 'mind', for: 'p1', max: 1 },
   { id: 'poem', label: 'Write a poem / journal', pts: 10, cat: 'mind', for: 'p2', max: 1 },
-  { id: 'book', label: 'Read a book 20 min', pts: 5, cat: 'mind', for: 'both', max: 1 },
   // SELF-CARE
   { id: 'teeth', label: 'Brush teeth', pts: 3, cat: 'care', for: 'both', max: 2 },
   { id: 'skincare', label: 'Skincare', pts: 3, cat: 'care', for: 'both', max: 2 },
@@ -50,7 +54,7 @@ export const DEFAULT_TREATS = () => [
 ];
 
 export const DEFAULT_SETTINGS = () => ({
-  version: 5,
+  version: 6,
   createdAt: Date.now(),
   resetAt: 0,
   names: { p1: '', p2: '' },
@@ -63,10 +67,17 @@ export const DEFAULT_SETTINGS = () => ({
 });
 
 // Upgrade settings saved by older versions. Returns null when nothing changes.
-// v4 reset points to 0 and brought the new quest list; v5 shortens the treat names.
+// v4: points reset + new quest list · v5: short treat names · v6: hobbies, unlimited deep study, no 日本語
 export function migrateSettings(s) {
-  if (s && s.version >= 5) return null;
-  if (s && s.version === 4) return { ...s, version: 5, treats: DEFAULT_TREATS() };
+  if (s && s.version >= 6) return null;
+  if (s && (s.version === 4 || s.version === 5)) {
+    const defs = DEFAULT_QUESTS();
+    const mind = defs.filter((q) => q.cat === 'mind');
+    const kept = (s.quests || []).filter((q) => q.id !== 'japanese' && (q.custom || q.cat !== 'mind'));
+    const customMind = (s.quests || []).filter((q) => q.custom && q.cat === 'mind');
+    const quests = [...kept.filter((q) => q.cat === 'body'), ...mind, ...customMind, ...kept.filter((q) => q.cat !== 'body' && !(q.custom && q.cat === 'mind'))];
+    return { ...s, version: 6, quests, treats: s.version === 4 ? DEFAULT_TREATS() : s.treats };
+  }
   const d = DEFAULT_SETTINGS();
   const now = Date.now();
   return { ...d, createdAt: now, resetAt: now, names: s?.names || d.names };

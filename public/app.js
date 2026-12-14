@@ -1,7 +1,7 @@
 import { createStore, newCode, uid, migrateSettings } from './store.js';
 import {
   dayKey, parseDay, addDays, fmtMin, signed, other, DAY_NAMES,
-  RANKS, questMult, CAT, screenAllowance, checkinPoints, compute as computeAll, CHAMP_BONUS,
+  RANKS, questMult, qmax, CAT, screenAllowance, checkinPoints, compute as computeAll, CHAMP_BONUS,
 } from './logic.js';
 
 // ================= state & helpers =================
@@ -39,7 +39,7 @@ function treatState(t, c) {
   const notToday = t.weekendOnly && !c.friToSun;
   const poor = my.bal < price;
   const slip = t.slip ? (capped ? t.slip * 2 : t.slip) : null;
-  return { used, price, locked, capped, notToday, poor, slip, canPlan: !locked && !capped && !notToday && !poor };
+  return { used, price, locked, capped, notToday, poor, slip, canPlan: !locked && !poor };
 }
 
 // ================= rendering =================
@@ -112,10 +112,14 @@ function catGroups() {
 }
 function catTiles(c) {
   const my = c.P[c.me];
-  return `<section class="cat-tiles">${catGroups().map(([k, qs]) => {
-    const done = qs.filter((q) => (my.todayCounts[q.id] || 0) >= (q.max || 1)).length;
+  const h1 = isD() ? 'TODAY\'S DOSES' : '今日の修行 · QUESTS';
+  const h2 = isD() ? 'SIDE EFFECTS & HONOURS' : '反省と栄光 · SLIPS & BADGES';
+  return `<div class="sec-title"><span>${h1}</span></div><section class="cat-tiles four">${catGroups().map(([k, qs]) => {
+    const done = qs.filter((q) => (my.todayCounts[q.id] || 0) >= Math.min(qmax(q), 1e9) || (qmax(q) === Infinity && my.todayCounts[q.id])).length;
     return `<button class="cat-tile${done === qs.length ? ' all' : ''}" data-act="open-cat" data-v="${k}">${catIcon(k)}<b>${CAT[k]}</b><small>${done}/${qs.length} today</small></button>`;
-  }).join('')}
+  }).join('')}</section>
+  <div class="sec-title"><span>${h2}</span></div>
+  <section class="cat-tiles two">
   <button class="cat-tile slips-tile" data-act="tab" data-tab="slips">${catIcon('slips')}<b>Slips</b><small>${my.todaySlips ? `${my.todaySlips} today` : 'none today'}</small></button>
   <button class="cat-tile" data-act="tab" data-tab="badges">${catIcon('badges')}<b>Badges</b><small>${my.badges.filter((b) => b.got).length}/${my.badges.length}</small></button>
   </section>`;
@@ -123,12 +127,14 @@ function catTiles(c) {
 function questList(c, qs) {
   const my = c.P[c.me], mult = questMult(my.rank);
   if (isD()) return `<div class="doses">${qs.map((q) => {
-    const n = my.todayCounts[q.id] || 0, max = q.max || 1, full = n >= max;
-    return `<button class="dose${n ? ' taken' : ''}" data-act="log" data-id="${esc(q.id)}">${capsule(full)}<span class="dose-name">${esc(q.label)}</span><span class="dose-pts">${full ? '✓' : `+${Math.round(q.pts * mult)}${max > 1 ? ` ${n}/${max}` : ''}`}</span></button>`;
+    const n = my.todayCounts[q.id] || 0, max = qmax(q), full = n >= max;
+    const count = max === Infinity ? (n ? ` ×${n}` : '') : max > 1 ? ` ${n}/${max}` : '';
+    return `<button class="dose${n ? ' taken' : ''}" data-act="log" data-id="${esc(q.id)}">${capsule(full || (max === Infinity && n))}<span class="dose-name">${esc(q.label)}</span><span class="dose-pts">${full ? '✓' : `+${Math.round(q.pts * mult)}${count}`}</span></button>`;
   }).join('')}</div>`;
   return `<div class="mgrid">${qs.map((q) => {
-    const n = my.todayCounts[q.id] || 0, max = q.max || 1, full = n >= max;
-    return `<button class="mp${full ? ' full' : ''}" data-act="log" data-id="${esc(q.id)}"><span class="mp-name">${esc(q.label)}</span><span class="mp-pts">+${Math.round(q.pts * mult)}${max > 1 ? ` · ${n}/${max}` : ''}</span>${full ? '<span class="stamp">CLEAR!</span>' : ''}</button>`;
+    const n = my.todayCounts[q.id] || 0, max = qmax(q), full = n >= max;
+    const count = max === Infinity ? (n ? ` · ×${n} today` : ' · no limit') : max > 1 ? ` · ${n}/${max}` : '';
+    return `<button class="mp${full ? ' full' : ''}" data-act="log" data-id="${esc(q.id)}"><span class="mp-name">${esc(q.label)}</span><span class="mp-pts">+${Math.round(q.pts * mult)}${count}</span>${full ? '<span class="stamp">CLEAR!</span>' : ''}</button>`;
   }).join('')}</div>`;
 }
 function screenCategory(c) {
@@ -215,7 +221,7 @@ function screenCheck(c) {
 function treatTile(t, c, mode) {
   const st = treatState(t, c), my = c.P[c.me];
   if (mode === 'slip') return `<button class="tile slip" data-act="slip" data-id="${esc(t.id)}"><b>${esc(t.label)}</b><span class="tile-pts minus">−${st.slip}</span><small>${st.used}/${t.cap} this week${st.capped ? ' · ×2' : ''}</small></button>`;
-  const why = st.locked ? `Rank ${RANKS[t.rank].r}` : st.capped ? 'Limit reached' : st.notToday ? 'Fri–Sun' : st.poor ? `${st.price - my.bal} more` : `${st.used}/${t.cap} this week`;
+  const why = st.locked ? `Rank ${RANKS[t.rank].r}` : st.poor ? `${st.price - my.bal} more` : st.used ? `${st.used}× this week` : 'Tap to plan';
   return `<button class="tile${st.canPlan ? '' : ' locked'}" data-act="plan" data-id="${esc(t.id)}"><b>${esc(t.label)}</b><span class="tile-pts">${st.price}</span><small>${why}</small></button>`;
 }
 function screenShop(c) {
@@ -529,7 +535,7 @@ const actions = {
   log: (d) => {
     const q = (data.settings.quests || []).find((x) => x.id === d.id); if (!q) return;
     const c = compute(), my = c.P[c.me];
-    if ((my.todayCounts[q.id] || 0) >= (q.max || 1)) return toast('Already done today');
+    if ((my.todayCounts[q.id] || 0) >= qmax(q)) return toast('Already done today');
     const pts = Math.round(q.pts * questMult(my.rank));
     addEntry({ kind: 'earn', questId: q.id, cat: q.cat, label: q.label, pts }, `+${pts} · ${q.label}`, `${nameOf(prefs.me)}: ${q.label} (+${pts})`);
   },
@@ -556,8 +562,6 @@ const actions = {
     const t = (data.settings.treats || []).find((x) => x.id === d.id); if (!t) return;
     const c = compute(), st = treatState(t, c);
     if (st.locked) return toast(`Unlocks at rank ${RANKS[t.rank].r}`);
-    if (st.capped) return toast(`Weekly limit reached (${t.cap})`);
-    if (st.notToday) return toast('Only Friday to Sunday');
     if (st.poor) return toast(`You need ${st.price - c.P[c.me].bal} more pts`);
     addEntry({ kind: 'spend', treatId: t.id, label: t.label, pts: st.price }, `−${st.price} · ${t.label}. Enjoy!`, `${nameOf(prefs.me)} treated themselves: ${t.label}`);
   },

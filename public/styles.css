@@ -345,3 +345,10 @@ body[data-theme="d"] .tile b { font-family: var(--head); font-style: italic; fon
 .rank-row.locked { opacity: 0.55; border-style: dashed; }
 .rank-row.locked .rank-big { background: transparent; color: var(--muted); }
 .rank-row.current { border-color: var(--accent); border-width: 3px; }
+.cat-tiles.four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cat-tiles.four .cat-tile { min-height: 100px; padding: 10px 2px; }
+.cat-tiles.four .cat-tile b { font-size: 12px; }
+body[data-theme="d"] .cat-tiles.four .cat-tile b { font-size: 15px; }
+.cat-tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cat-tiles.two .cat-tile { min-height: 96px; }
+.cat-tiles.two .cat-tile b { font-size: 15px; }

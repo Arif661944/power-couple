@@ -25,6 +25,7 @@ export const RANKS = [
   { r: 'S', min: 7000, e1: 'Legend', d: 'Master Apothecary', perk: 'Quests pay ×1.2.' },
 ];
 export const rankIdx = (xp) => { let i = 0; while (i + 1 < RANKS.length && xp >= RANKS[i + 1].min) i++; return i; };
+export const qmax = (q) => (q.max === 0 ? Infinity : q.max || 1);
 export const questMult = (i) => (i >= 5 ? 1.2 : i >= 3 ? 1.1 : i >= 1 ? 1.05 : 1);
 export const CAT = { body: 'Body', mind: 'Mind', care: 'Self-care', home: 'Home', life: 'Home', other: 'Other' };
 export const CAT_ORDER = ['body', 'mind', 'care', 'home', 'life', 'other'];
@@ -67,7 +68,8 @@ export const ACHIEVEMENTS = [
   { id: 'spotless', name: 'Spotless', desc: 'Clean the house 10 times', xp: 40, test: (S) => q('clean')(S) >= 10 },
   { id: 'champ', name: 'Champion', desc: 'Win a week', xp: 20, test: (S) => S.champWins >= 1 },
   { id: 'champ5', name: 'Dynasty', desc: 'Win 5 weeks', xp: 60, test: (S) => S.champWins >= 5 },
-  { id: 'q-japanese', name: '日本語 path', desc: '20 Japanese sessions', xp: 40, quest: 'japanese', test: (S) => q('japanese')(S) >= 20 },
+  { id: 'scholar', name: 'Scholar', desc: '50 hours of deep study', xp: 60, test: (S) => q('deepwork')(S) >= 50 },
+  { id: 'hobbyist', name: 'Hobbyist', desc: '20 hobby sessions of any kind', xp: 40, test: (S) => ['hobby', 'draw', 'music', 'puzzle', 'skill', 'cardtrick'].reduce((a, id) => a + q(id)(S), 0) >= 20 },
   { id: 'q-poem', name: 'Poet', desc: 'Write 20 times', xp: 40, quest: 'poem', test: (S) => q('poem')(S) >= 20 },
   { id: 'q-book', name: 'Bookworm', desc: 'Read a book 20 times', xp: 40, quest: 'book', test: (S) => q('book')(S) >= 20 },
   { id: 'q-cook', name: 'Home chef', desc: 'Cook 20 home meals', xp: 40, quest: 'cook', test: (S) => q('cook')(S) >= 20 },
