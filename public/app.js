@@ -129,7 +129,7 @@ function questList(c, qs) {
   if (isD()) return `<div class="doses">${qs.map((q) => {
     const n = my.todayCounts[q.id] || 0, max = qmax(q), full = n >= max;
     const count = max === Infinity ? (n ? ` ×${n}` : '') : max > 1 ? ` ${n}/${max}` : '';
-    return `<button class="dose${n ? ' taken' : ''}" data-act="log" data-id="${esc(q.id)}">${capsule(full || (max === Infinity && n))}<span class="dose-name">${esc(q.label)}</span><span class="dose-pts">${full ? '✓' : `+${Math.round(q.pts * mult)}${count}`}</span></button>`;
+    return `<button class="dose${n ? ' taken' : ''}" data-act="log" data-id="${esc(q.id)}">${pill(q, full || (max === Infinity && n))}<span class="dose-name">${esc(q.label)}</span><span class="dose-pts">${full ? '✓' : `+${Math.round(q.pts * mult)}${count}`}</span></button>`;
   }).join('')}</div>`;
   return `<div class="mgrid">${qs.map((q) => {
     const n = my.todayCounts[q.id] || 0, max = qmax(q), full = n >= max;
@@ -187,6 +187,21 @@ function homeD(c) {
   ${rankBlock(c, 'd-meter')}
   ${catTiles(c)}`;
 }
+const PILL_COLS = ['#C9737F', '#8FA98A', '#9C8FC4', '#E0BE62', '#86A9C9', '#C98A5E', '#7FB8A6', '#D49AB8'];
+const hashId = (id) => [...String(id)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+function pill(q, taken) {
+  const h = hashId(q.id), col = PILL_COLS[h % PILL_COLS.length], shape = (h >> 3) % 6;
+  const ink = 'var(--ink)', sw = 1.4;
+  const shapes = [
+    `<rect x="4" y="5" width="32" height="14" rx="7" fill="#FFFDF9" stroke="${ink}" stroke-width="${sw}"/><path d="M11 5h9v14h-9a7 7 0 0 1 0-14z" fill="${col}" stroke="${ink}" stroke-width="${sw}"/>`,
+    `<circle cx="20" cy="12" r="9" fill="${col}" stroke="${ink}" stroke-width="${sw}"/><path d="M13 12h14" stroke="${ink}" stroke-width="1" opacity="0.6"/>`,
+    `<ellipse cx="20" cy="12" rx="15" ry="7.5" fill="${col}" stroke="${ink}" stroke-width="${sw}"/><path d="M8 12h24" stroke="${ink}" stroke-width="1" opacity="0.5"/>`,
+    `<ellipse cx="20" cy="12" rx="12" ry="8.5" fill="${col}" stroke="${ink}" stroke-width="${sw}"/><ellipse cx="16" cy="9" rx="4" ry="2" fill="#FFFFFF" opacity="0.55"/>`,
+    `<path d="M20 3l11 9-11 9-11-9z" fill="${col}" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round"/>`,
+    `<rect x="9" y="4" width="22" height="16" rx="5" fill="${col}" stroke="${ink}" stroke-width="${sw}"/><path d="M20 6v12" stroke="${ink}" stroke-width="1" opacity="0.5"/>`,
+  ];
+  return `<svg class="pill${taken ? ' taken' : ''}" aria-hidden="true" width="40" height="24" viewBox="0 0 40 24">${shapes[shape]}${taken ? `<circle cx="33" cy="18" r="5.5" fill="var(--plus)"/><path d="M30.5 18l1.8 1.8 3.2-3.4" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` : ''}</svg>`;
+}
 const capsule = (filled) => `<svg aria-hidden="true" width="24" height="12" viewBox="0 0 24 12"><rect x=".75" y=".75" width="22.5" height="10.5" rx="5.25" fill="${filled ? 'var(--accent)' : 'var(--panel)'}" stroke="var(--ink)" stroke-width="1.5"/><path d="M6 .75h6v10.5H6A5.25 5.25 0 0 1 6 .75z" fill="var(--accent)"/></svg>`;
 
 // ----- Check-in / Check-up (+ slips) -----
@@ -243,11 +258,57 @@ function screenSlips(c) {
   <div class="tiles">${ts.map((t) => treatTile(t, c, 'slip')).join('')}</div>
   <p class="muted small">Over the weekly limit, a slip counts double.</p>`;
 }
+const BADGE_ICONS = {
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  dumbbell: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+  iron: '<path d="M8 9a4 4 0 0 1 8 0"/><path d="M7 9h10l1.5 10h-13z"/>',
+  steps: '<path d="M7 16c-1.5 0-2-1.5-2-3s.5-4 2-4 2 2.5 2 4-.5 3-2 3z"/><path d="M17 11c-1.5 0-2-1.5-2-3s.5-4 2-4 2 2.5 2 4-.5 3-2 3z"/><path d="M6 19h2M16 14h2"/>',
+  book: '<path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/>',
+  note: '<path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M4 4l16 16"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  smile: '<circle cx="12" cy="12" r="8"/><path d="M8.5 14a4 4 0 0 0 7 0"/><path d="M9 10h.01M15 10h.01"/>',
+  drop: '<path d="M12 3c3 4 6 7 6 10.5A6 6 0 0 1 6 13.5C6 10 9 7 12 3z"/>',
+  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8 20h8"/>',
+  crown: '<path d="M4 8l4 4 4-7 4 7 4-4-2 10H6z"/>',
+  quill: '<path d="M20 4C12 4 7 10 6 18l-2 2"/><path d="M8 14c4 0 8-3 9-7"/>',
+  pan: '<circle cx="10" cy="13" r="6"/><path d="M16 13h6"/>',
+};
+const TIER = (xp) => (xp >= 50 ? 'gold' : xp >= 30 ? 'silver' : 'bronze');
+const TIER_COL = { e1: { bronze: '#E09A5B', silver: '#BFD3E6', gold: '#FFD36E' }, d: { bronze: '#A0623A', silver: '#77738A', gold: '#A8842C' } };
+const SEAL = (() => { // scalloped wax-seal outline
+  let d = ''; const n = 18;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2, r = i % 2 ? 27 : 30;
+    d += `${i ? 'L' : 'M'}${(32 + r * Math.cos(a)).toFixed(1)} ${(32 + r * Math.sin(a)).toFixed(1)}`;
+  }
+  return d + 'Z';
+})();
+function medal(b) {
+  const col = TIER_COL[isD() ? 'd' : 'e1'][TIER(b.xp)];
+  const icon = BADGE_ICONS[b.icon] || BADGE_ICONS.spark;
+  const ink = b.got ? (isD() ? '#FFFFFF' : '#0D1117') : 'var(--muted)';
+  const shape = isD()
+    ? `<path d="${SEAL}" fill="${b.got ? col : 'none'}" stroke="${b.got ? col : 'var(--muted)'}" stroke-width="2"${b.got ? '' : ' stroke-dasharray="3 3"'}/>${b.got ? '<circle cx="32" cy="32" r="20" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/>' : ''}`
+    : `<polygon points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5" fill="${b.got ? col : 'none'}" stroke="${b.got ? col : 'var(--muted)'}" stroke-width="2.5"${b.got ? '' : ' stroke-dasharray="4 3"'}/>${b.got ? '<polygon points="32,10 51,21 51,43 32,54 13,43 13,21" fill="none" stroke="rgba(13,17,23,0.35)" stroke-width="1.5"/>' : ''}`;
+  return `<svg class="medal${b.got ? ' got' : ''}" viewBox="0 0 64 64" width="68" height="68" aria-hidden="true">${shape}<g transform="translate(18 18) scale(1.1667)" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</g></svg>`;
+}
 function screenBadges(c) {
   const my = c.P[c.me], th = c.P[c.them];
-  const got = my.badges.filter((b) => b.got).length;
-  return `${backHead('badges', isD() ? 'Badges' : 'BADGES', `${got}/${my.badges.length} unlocked · ${esc(nameOf(c.them))}: ${th.badges.filter((b) => b.got).length}`)}
-  <div class="badges">${my.badges.map((b) => `<div class="badge${b.got ? ' got' : ''}"><span class="b-icon" aria-hidden="true">${b.got ? '★' : '☆'}</span><b>${esc(b.name)}</b><small>${esc(b.desc)}</small><span class="b-xp">+${b.xp} XP</span></div>`).join('')}</div>`;
+  const list = [...my.badges].sort((a, b) => (b.got - a.got) || (b.cur / b.goal - a.cur / a.goal));
+  const got = my.badges.filter((b) => b.got);
+  const xp = got.reduce((a, b) => a + b.xp, 0);
+  return `${backHead('badges', isD() ? 'Badges' : 'BADGES', `${esc(nameOf(c.them))} has ${th.badges.filter((b) => b.got).length}`)}
+  <div class="bd-sum"><div><b>${got.length}</b><span>of ${my.badges.length} unlocked</span></div><div><b>+${xp}</b><span>XP from badges</span></div></div>
+  <div class="bd-grid">${list.map((b) => `<div class="bd${b.got ? ' got' : ''} tier-${TIER(b.xp)}">
+    ${medal(b)}
+    <b class="bd-name">${esc(b.name)}</b>
+    <small class="bd-desc">${esc(b.desc)}</small>
+    ${b.got ? `<span class="bd-xp">+${b.xp} XP</span>` : `<div class="bd-prog"><div class="bar"><i style="width:${Math.round((b.cur / b.goal) * 100)}%"></i></div><small>${b.cur}/${b.goal}</small></div>`}
+  </div>`).join('')}</div>`;
 }
 function screenRanks(c) {
   const my = c.P[c.me];

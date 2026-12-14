@@ -54,25 +54,26 @@ export function checkinPoints({ screenMin, sleepH, phoneOut, onTime }, allow) {
 
 // ---------- achievements ----------
 const q = (id) => (S) => S.questCount[id] || 0;
+const sumQ = (ids) => (S) => ids.reduce((a, id) => a + (S.questCount[id] || 0), 0);
+// Each badge: prog(S) -> [current, goal]. Unlocked when current >= goal.
 export const ACHIEVEMENTS = [
-  { id: 'first', name: 'First move', desc: 'Log your first quest', xp: 10, test: (S) => S.questsTotal >= 1 },
-  { id: 'clock7', name: 'Clockwork', desc: 'Check in 7 days in a row', xp: 25, test: (S) => S.checkinStreak >= 7 },
-  { id: 'sweat20', name: 'Sweat', desc: '20 workouts', xp: 40, test: (S) => q('cardio')(S) >= 20 },
-  { id: 'iron8', name: 'Iron', desc: '8 strength sessions', xp: 40, test: (S) => q('strength')(S) >= 8 },
-  { id: 'steps30', name: 'Wanderer', desc: '7,000+ steps on 30 days', xp: 50, test: (S) => q('steps')(S) >= 30 },
-  { id: 'clean', name: 'Clean week', desc: 'A full week with zero slips', xp: 40, test: (S) => S.cleanWeeks >= 1 },
-  { id: 'unplug7', name: 'Unplugged', desc: '7 check-ins in a row under your screen allowance', xp: 40, test: (S) => S.underStreak >= 7 },
-  { id: 'bed7', name: 'Night owl tamed', desc: 'In bed on time 7 nights in a row', xp: 40, test: (S) => S.bedStreak >= 7 },
-  { id: 'smile', name: 'Bright smile', desc: 'Brush your teeth 50 times', xp: 30, test: (S) => q('teeth')(S) >= 50 },
-  { id: 'glow', name: 'Glow up', desc: 'Skincare 30 times', xp: 30, test: (S) => q('skincare')(S) >= 30 },
-  { id: 'spotless', name: 'Spotless', desc: 'Clean the house 10 times', xp: 40, test: (S) => q('clean')(S) >= 10 },
-  { id: 'champ', name: 'Champion', desc: 'Win a week', xp: 20, test: (S) => S.champWins >= 1 },
-  { id: 'champ5', name: 'Dynasty', desc: 'Win 5 weeks', xp: 60, test: (S) => S.champWins >= 5 },
-  { id: 'scholar', name: 'Scholar', desc: '50 hours of deep study', xp: 60, test: (S) => q('deepwork')(S) >= 50 },
-  { id: 'hobbyist', name: 'Hobbyist', desc: '20 sessions of journaling, music, puzzles, reading or card tricks', xp: 40, test: (S) => ['journal', 'music', 'puzzle', 'cardtrick', 'book'].reduce((a, id) => a + q(id)(S), 0) >= 20 },
-  { id: 'q-poem', name: 'Poet', desc: 'Write 20 times', xp: 40, quest: 'poem', test: (S) => q('poem')(S) >= 20 },
-  { id: 'q-book', name: 'Bookworm', desc: 'Read a book 20 times', xp: 40, quest: 'book', test: (S) => q('book')(S) >= 20 },
-  { id: 'q-cook', name: 'Home chef', desc: 'Cook 20 home meals', xp: 40, quest: 'cook', test: (S) => q('cook')(S) >= 20 },
+  { id: 'first', icon: 'spark', name: 'First move', desc: 'Log your first quest', xp: 10, prog: (S) => [S.questsTotal, 1] },
+  { id: 'clock7', icon: 'clock', name: 'Clockwork', desc: 'Check in 7 days in a row', xp: 25, prog: (S) => [S.checkinStreak, 7] },
+  { id: 'sweat20', icon: 'dumbbell', name: 'Sweat', desc: '20 workouts', xp: 40, prog: (S) => [q('cardio')(S), 20] },
+  { id: 'iron8', icon: 'iron', name: 'Iron', desc: '8 strength sessions', xp: 40, prog: (S) => [q('strength')(S), 8] },
+  { id: 'steps30', icon: 'steps', name: 'Wanderer', desc: '7,000+ steps on 30 days', xp: 50, prog: (S) => [q('steps')(S), 30] },
+  { id: 'scholar', icon: 'book', name: 'Scholar', desc: '50 hours of deep study', xp: 60, prog: (S) => [q('deepwork')(S), 50] },
+  { id: 'hobbyist', icon: 'note', name: 'Hobbyist', desc: '20 sessions of journaling, music, puzzles, reading or card tricks', xp: 40, prog: (S) => [sumQ(['journal', 'music', 'puzzle', 'cardtrick', 'book'])(S), 20] },
+  { id: 'clean', icon: 'shield', name: 'Clean week', desc: 'A full week with zero slips', xp: 40, prog: (S) => [S.cleanWeeks, 1] },
+  { id: 'unplug7', icon: 'phone', name: 'Unplugged', desc: '7 check-ins in a row under your screen allowance', xp: 40, prog: (S) => [S.underStreak, 7] },
+  { id: 'bed7', icon: 'moon', name: 'Night owl tamed', desc: 'In bed on time 7 nights in a row', xp: 40, prog: (S) => [S.bedStreak, 7] },
+  { id: 'smile', icon: 'smile', name: 'Bright smile', desc: 'Brush your teeth 50 times', xp: 30, prog: (S) => [q('teeth')(S), 50] },
+  { id: 'glow', icon: 'drop', name: 'Glow up', desc: 'Skincare 30 times', xp: 30, prog: (S) => [q('skincare')(S), 30] },
+  { id: 'spotless', icon: 'home', name: 'Spotless', desc: 'Clean the house 10 times', xp: 40, prog: (S) => [q('clean')(S), 10] },
+  { id: 'champ', icon: 'trophy', name: 'Champion', desc: 'Win a week', xp: 20, prog: (S) => [S.champWins, 1] },
+  { id: 'champ5', icon: 'crown', name: 'Dynasty', desc: 'Win 5 weeks', xp: 60, prog: (S) => [S.champWins, 5] },
+  { id: 'q-poem', icon: 'quill', name: 'Poet', desc: 'Write 20 poems', xp: 40, quest: 'poem', prog: (S) => [q('poem')(S), 20] },
+  { id: 'q-cook', icon: 'pan', name: 'Home chef', desc: 'Cook 20 home meals', xp: 40, quest: 'cook', prog: (S) => [q('cook')(S), 20] },
 ];
 
 export const CHAMP_BONUS = 20;
@@ -177,7 +178,7 @@ export function compute(settings, allEntries, me, now = Date.now()) {
       cleanWeeks: p.cleanWeeks, champWins: p.champWins,
     };
     const mine = new Set((settings.quests || []).filter((x) => x.for === 'both' || x.for === who || !x.for).map((x) => x.id));
-    p.badges = ACHIEVEMENTS.filter((a) => !a.quest || mine.has(a.quest)).map((a) => ({ ...a, got: a.test(S) }));
+    p.badges = ACHIEVEMENTS.filter((a) => !a.quest || mine.has(a.quest)).map((a) => { const [cur, goal] = a.prog(S); return { ...a, cur: Math.min(cur, goal), goal, got: cur >= goal }; });
     for (const b of p.badges) if (b.got) { p.xp += b.xp; p.bal += b.xp; }
     p.rank = rankIdx(p.xp);
     p.week = p.weekly[thisWeek] || 0;

@@ -352,3 +352,29 @@ body[data-theme="d"] .cat-tiles.four .cat-tile b { font-size: 15px; }
 .cat-tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cat-tiles.two .cat-tile { min-height: 96px; }
 .cat-tiles.two .cat-tile b { font-size: 15px; }
+
+/* ---------- badges ---------- */
+.bd-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bd-sum > div { border: var(--line-w) solid var(--ink); background: var(--panel); padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.bd-sum b { font-family: var(--head); font-size: 30px; font-weight: 400; line-height: 1; color: var(--accent); }
+.bd-sum span { font-size: 12px; color: var(--muted); }
+.bd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bd { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 16px 10px 14px; background: var(--panel); border: var(--line-w) solid var(--muted); opacity: 0.85; }
+.bd.got { opacity: 1; border-color: var(--accent); }
+.bd.got.tier-gold { border-color: #FFD36E; }
+body[data-theme="d"] .bd { border-radius: 18px; }
+body[data-theme="d"] .bd.got.tier-gold { border-color: #A8842C; }
+.medal.got { filter: drop-shadow(0 4px 10px rgba(127, 212, 255, 0.25)); }
+body[data-theme="d"] .medal.got { filter: drop-shadow(0 3px 4px rgba(59, 42, 46, 0.3)); }
+.bd-name { font-size: 15px; line-height: 1.2; }
+body[data-theme="e1"] .bd-name { font-family: var(--head); font-weight: 400; }
+body[data-theme="d"] .bd-name { font-family: var(--head); font-style: italic; font-size: 19px; }
+.bd-desc { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.bd-xp { font-size: 12px; font-weight: 800; padding: 3px 8px; background: var(--accent); color: var(--on-accent); }
+body[data-theme="d"] .bd-xp { border-radius: 10px; }
+.bd-prog { width: 100%; display: flex; flex-direction: column; gap: 3px; align-items: center; }
+.bd-prog .bar { width: 100%; height: 8px; border-width: 1.5px; }
+.bd-prog small { font-size: 11px; color: var(--muted); font-weight: 700; }
+/* pills */
+.dose .pill { flex-shrink: 0; }
+.dose.taken { background: var(--tint1); }
