@@ -69,7 +69,7 @@ export const ACHIEVEMENTS = [
   { id: 'champ', name: 'Champion', desc: 'Win a week', xp: 20, test: (S) => S.champWins >= 1 },
   { id: 'champ5', name: 'Dynasty', desc: 'Win 5 weeks', xp: 60, test: (S) => S.champWins >= 5 },
   { id: 'scholar', name: 'Scholar', desc: '50 hours of deep study', xp: 60, test: (S) => q('deepwork')(S) >= 50 },
-  { id: 'hobbyist', name: 'Hobbyist', desc: '20 hobby sessions of any kind', xp: 40, test: (S) => ['hobby', 'draw', 'music', 'puzzle', 'skill', 'cardtrick'].reduce((a, id) => a + q(id)(S), 0) >= 20 },
+  { id: 'hobbyist', name: 'Hobbyist', desc: '20 sessions of journaling, music, puzzles, reading or card tricks', xp: 40, test: (S) => ['journal', 'music', 'puzzle', 'cardtrick', 'book'].reduce((a, id) => a + q(id)(S), 0) >= 20 },
   { id: 'q-poem', name: 'Poet', desc: 'Write 20 times', xp: 40, quest: 'poem', test: (S) => q('poem')(S) >= 20 },
   { id: 'q-book', name: 'Bookworm', desc: 'Read a book 20 times', xp: 40, quest: 'book', test: (S) => q('book')(S) >= 20 },
   { id: 'q-cook', name: 'Home chef', desc: 'Cook 20 home meals', xp: 40, quest: 'cook', test: (S) => q('cook')(S) >= 20 },

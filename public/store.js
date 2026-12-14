@@ -16,13 +16,11 @@ export const DEFAULT_QUESTS = () => [
   // MIND (max: 0 = no daily limit)
   { id: 'deepwork', label: 'Deep study 1h', pts: 15, cat: 'mind', for: 'both', max: 0 },
   { id: 'book', label: 'Read a book 20 min', pts: 5, cat: 'mind', for: 'both', max: 1 },
-  { id: 'hobby', label: 'Hobby time 30 min', pts: 5, cat: 'mind', for: 'both', max: 2 },
-  { id: 'draw', label: 'Draw / paint', pts: 5, cat: 'mind', for: 'both', max: 1 },
+  { id: 'journal', label: 'Journal', pts: 5, cat: 'mind', for: 'both', max: 1 },
   { id: 'music', label: 'Play an instrument', pts: 5, cat: 'mind', for: 'both', max: 1 },
-  { id: 'puzzle', label: 'Puzzle / chess', pts: 5, cat: 'mind', for: 'both', max: 1 },
-  { id: 'skill', label: 'Learn a new skill', pts: 10, cat: 'mind', for: 'both', max: 1 },
+  { id: 'puzzle', label: 'Puzzle', pts: 5, cat: 'mind', for: 'both', max: 1 },
   { id: 'cardtrick', label: 'Card trick practice', pts: 5, cat: 'mind', for: 'p1', max: 1 },
-  { id: 'poem', label: 'Write a poem / journal', pts: 10, cat: 'mind', for: 'p2', max: 1 },
+  { id: 'poem', label: 'Write a poem', pts: 10, cat: 'mind', for: 'p2', max: 1 },
   // SELF-CARE
   { id: 'teeth', label: 'Brush teeth', pts: 3, cat: 'care', for: 'both', max: 2 },
   { id: 'skincare', label: 'Skincare', pts: 3, cat: 'care', for: 'both', max: 2 },
@@ -54,7 +52,7 @@ export const DEFAULT_TREATS = () => [
 ];
 
 export const DEFAULT_SETTINGS = () => ({
-  version: 6,
+  version: 7,
   createdAt: Date.now(),
   resetAt: 0,
   names: { p1: '', p2: '' },
@@ -68,19 +66,34 @@ export const DEFAULT_SETTINGS = () => ({
 
 // Upgrade settings saved by older versions. Returns null when nothing changes.
 // v4: points reset + new quest list · v5: short treat names · v6: hobbies, unlimited deep study, no 日本語
+// v7: trimmed Mind list (journal, puzzle, instrument)
 export function migrateSettings(s) {
-  if (s && s.version >= 6) return null;
+  if (s && s.version >= 7) return null;
+  if (s && s.version === 6) return { ...s, version: 7, quests: trimMind(s.quests || []) };
   if (s && (s.version === 4 || s.version === 5)) {
     const defs = DEFAULT_QUESTS();
     const mind = defs.filter((q) => q.cat === 'mind');
     const kept = (s.quests || []).filter((q) => q.id !== 'japanese' && (q.custom || q.cat !== 'mind'));
     const customMind = (s.quests || []).filter((q) => q.custom && q.cat === 'mind');
     const quests = [...kept.filter((q) => q.cat === 'body'), ...mind, ...customMind, ...kept.filter((q) => q.cat !== 'body' && !(q.custom && q.cat === 'mind'))];
-    return { ...s, version: 6, quests, treats: s.version === 4 ? DEFAULT_TREATS() : s.treats };
+    return { ...s, version: 7, quests: trimMind(quests), treats: s.version === 4 ? DEFAULT_TREATS() : s.treats };
   }
   const d = DEFAULT_SETTINGS();
   const now = Date.now();
   return { ...d, createdAt: now, resetAt: now, names: s?.names || d.names };
+}
+
+// Keep custom quests and the user's order; swap the built-in Mind quests for the current defaults.
+function trimMind(quests) {
+  const mind = DEFAULT_QUESTS().filter((q) => q.cat === 'mind');
+  const out = [];
+  let placed = false;
+  for (const q of quests) {
+    if (q.cat === 'mind' && !q.custom) { if (!placed) { out.push(...mind); placed = true; } continue; }
+    out.push(q);
+  }
+  if (!placed) out.push(...mind);
+  return out;
 }
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
