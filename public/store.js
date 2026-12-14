@@ -10,8 +10,8 @@ const FIREBASE_VERSION = '10.12.2';
 // Point values come from the research summarised in the app's Rulebook screen.
 export const DEFAULT_QUESTS = () => [
   // BODY: any one of these meets the weekday Daily Minimum
-  { id: 'cardio', label: 'Workout 30+ min (cardio / sport)', pts: 20, cat: 'body', for: 'both', max: 1 },
-  { id: 'strength', label: 'Strength training', pts: 20, cat: 'body', for: 'both', max: 1 },
+  { id: 'cardio', label: 'Cardio / sport', pts: 20, cat: 'body', for: 'both', max: 3, type: 'minutes' },
+  { id: 'strength', label: 'Strength training', pts: 20, cat: 'body', for: 'both', max: 1, type: 'minutes' },
   { id: 'steps', label: '7,000+ steps', pts: 10, cat: 'body', for: 'both', max: 1 },
   // MIND
   { id: 'deepwork', label: 'Deep study 60 min (phone in another room)', pts: 15, cat: 'mind', for: 'both', max: 2 },
@@ -42,22 +42,37 @@ export const DEFAULT_TREATS = () => [
   { id: 'visitday', label: 'You plan a whole day of the next visit', group: 'unlock', price: 300, weekend: 300, slip: null, cap: 1, rank: 4 },
 ];
 
+export const DEFAULT_POT = () => ({ name: 'Next visit', target: 1000, date: '', reward: 'Something special together on the visit' });
+
 export const DEFAULT_SETTINGS = () => ({
-  version: 2,
+  version: 3,
   createdAt: Date.now(),
   names: { p1: '', p2: '' },
   lines: { p1: null, p2: null },
   stakePerDay: 10,
   screen: { weekday: 120, weekend: 180 },
+  activeTarget: 150,
+  harder: true,
+  tz: 'Europe/Istanbul',
+  pot: DEFAULT_POT(),
   quests: DEFAULT_QUESTS(),
   treats: DEFAULT_TREATS(),
 });
 
-// Upgrade settings saved by the first version of the app.
+// Upgrade settings saved by older versions of the app. Returns null when nothing changes.
 export function migrateSettings(s) {
-  if (s && s.version >= 2) return null;
+  if (s && s.version >= 3) return null;
   const d = DEFAULT_SETTINGS();
-  return { ...d, createdAt: s?.createdAt || d.createdAt, names: s?.names || d.names, lines: s?.lines || d.lines };
+  if (!s || !s.version || s.version < 2) {
+    return { ...d, createdAt: s?.createdAt || d.createdAt, names: s?.names || d.names, lines: s?.lines || d.lines };
+  }
+  // v2 -> v3: workouts become minutes-based; add pot, active target, difficulty.
+  const quests = (s.quests || d.quests).map((q) => {
+    if (q.id === 'cardio') return { ...q, label: 'Cardio / sport', type: 'minutes', max: 3 };
+    if (q.id === 'strength') return { ...q, label: 'Strength training', type: 'minutes', max: 1 };
+    return q;
+  });
+  return { ...s, version: 3, quests, activeTarget: s.activeTarget || 150, harder: s.harder ?? true, tz: s.tz || 'Europe/Istanbul', pot: s.pot || DEFAULT_POT() };
 }
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -97,7 +112,7 @@ class LocalStore {
   get settings() { return this.data().settings; }
   snapshot() {
     const d = this.data();
-    return { settings: d.settings, entries: [...d.entries].sort((a, b) => b.ts - a.ts), mode: this.mode };
+    return { settings: d.settings, entries: [...d.entries].sort((a, b) => b.ts - a.ts), mode: this.mode, push: {} };
   }
   subscribe(cb) {
     this.listeners.add(cb);
@@ -117,6 +132,7 @@ class LocalStore {
     d.entries = d.entries.filter((e) => e.id !== id);
     this.write(d);
   }
+  async savePushToken() { throw new Error('Notifications need the synced version (Firebase).'); }
   async updateSettings(patch) {
     const d = this.data();
     d.settings = { ...d.settings, ...patch };
@@ -142,6 +158,8 @@ class FirebaseStore {
     ]);
     this.fs = fs;
     const app = appMod.initializeApp(this.cfg);
+    this.app = app;
+    this.base = base;
     await authMod.signInAnonymously(authMod.getAuth(app));
     let db;
     try {
@@ -159,7 +177,7 @@ class FirebaseStore {
       this._settings = snap.data().settings;
     }
     fs.onSnapshot(this.root, (s) => {
-      if (s.exists() && s.data().settings) { this._settings = s.data().settings; this.emit(); }
+      if (s.exists() && s.data().settings) { this._settings = s.data().settings; this.push = s.data().push || {}; this.emit(); }
     });
     const q = fs.query(fs.collection(this.root, 'entries'), fs.orderBy('ts', 'desc'), fs.limit(2000));
     fs.onSnapshot(q, (qs) => {
@@ -168,7 +186,18 @@ class FirebaseStore {
     });
   }
   get settings() { return this._settings; }
-  snapshot() { return { settings: this._settings, entries: this.entries, mode: this.mode }; }
+  snapshot() { return { settings: this._settings, entries: this.entries, mode: this.mode, push: this.push || {} }; }
+  // Web push: get this device's FCM token and remember it under push.<who> in the couple's document.
+  async savePushToken(who, registration) {
+    const vapidKey = window.FIREBASE_VAPID_KEY;
+    if (!vapidKey) throw new Error('Notifications aren\'t set up yet (missing VAPID key in config.js).');
+    const m = await import(`${this.base}/firebase-messaging.js`);
+    if (!(await m.isSupported())) throw new Error('This browser can\'t receive notifications. On iPhone, open the app from the home screen icon.');
+    const token = await m.getToken(m.getMessaging(this.app), { vapidKey, serviceWorkerRegistration: registration });
+    if (!token) throw new Error('No notification token was issued.');
+    await this.fs.setDoc(this.root, { push: { [who]: this.fs.arrayUnion(token) } }, { merge: true });
+    return token;
+  }
   subscribe(cb) {
     this.listeners.add(cb);
     cb(this.snapshot());

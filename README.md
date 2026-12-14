@@ -46,13 +46,12 @@ Without this the app runs in **demo mode**: it works, but data stays on one phon
    ```
    Your data is protected by your private 16-character pairing code. Only share it with each other.
 
-## 2. Put it online (Netlify Drop, free, ~2 min)
+## 2. Put it online (Netlify + GitHub) ✅ done
 
-1. Go to https://app.netlify.com/drop
-2. Drag the whole `power-couple` folder onto the page.
-3. You get a link like `https://something-random.netlify.app`. Make a free account to keep it (and rename it in Site settings if you like).
-
-To update later, open your site in Netlify → **Deploys** → drag the folder again. (After an update, bump `VERSION` in `sw.js` so phones fetch the new files.)
+The code lives in the GitHub repo `Arif661944/power-couple` and Netlify publishes it at
+https://teal-pithivier-b984e8.netlify.app. Every push to `main` redeploys automatically
+(`netlify.toml` tells Netlify to publish `public/` and run the functions).
+Site visibility must be **Public** (Project configuration → General → Visitor access).
 
 ## 3. Install on both iPhones
 
@@ -69,20 +68,48 @@ Done. Her workouts show up on your rival panel, your logs show up on her prescri
 
 ---
 
+## 5. Notifications, automatic steps & widget (one-time server setup)
+
+The app runs small server functions on Netlify (in `netlify/functions/`). They need two things:
+
+**a) A web push key (for notifications)**
+1. Firebase console → ⚙ **Project settings** → **Cloud Messaging** tab.
+2. Under **Web Push certificates** click **Generate key pair**.
+3. Copy the long key and send it to Claude (it's public, not a secret). It goes into `public/config.js` as `FIREBASE_VAPID_KEY`.
+
+**b) A service account (lets the server read your space and send pushes)**
+1. Firebase console → ⚙ **Project settings** → **Service accounts** → **Generate new private key** → a `.json` file downloads. **Keep it private, don't send it to anyone (including Claude).**
+2. Open the file in a text editor.
+3. Netlify → your site → **Site configuration → Environment variables → Add a variable**, add two:
+   - `FIREBASE_CLIENT_EMAIL` = the `client_email` value (looks like `firebase-adminsdk-…@coupleapp-ae6f2.iam.gserviceaccount.com`)
+   - `FIREBASE_PRIVATE_KEY` = the whole `private_key` value, from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----\n`
+4. Netlify → **Deploys** → **Trigger deploy → Deploy site** (so the functions pick up the variables).
+
+**Then on each iPhone:** open the app from the home screen icon → Settings → **Turn on notifications on this phone** → Allow.
+- Reminders: 10:00 check-in, 11:00 "yesterday's check-in closes at noon", 21:00 Daily Minimum, Sunday 19:00 review & plans.
+- Partner alerts: when the other one logs a quest, a slip, a planned treat, adds to the pot, leaves a line or unlocks an achievement.
+
+**Automatic steps:** Settings → *Automatic steps* shows the exact iPhone Shortcut to build (Find Health Samples → Calculate Statistics → Get Contents of URL), with your personal URL and code filled in.
+
+**Widget:** iPhone doesn't allow widgets for web apps, so install the free **Scriptable** app, then Settings → *Home screen widget* → **Copy widget script**, paste it into a new Scriptable script, and add a Scriptable widget to the home screen. The app icon also shows a badge number for what's left of today's minimum.
+
+---
+
 ## How the game works (full version with sources: Rulebook screen in the app)
 - **Weekly stake:** every Monday you each get 70 pts (10/day). Miss your **Daily Minimum** and you lose that day's 10.
-- **Daily Minimum:** weekdays = morning check-in + one body quest (workout, strength or 7k steps). Weekends = check-in only.
-- **Quests (earn):** Body / Mind / Life, each capped per day so they can't be spammed.
-- **Morning check-in:** yesterday's screen time vs allowance (2h weekdays, 3h weekends; under = up to +10, over = −2 per 10 min, max −40), sleep 7–9h +5, phone out of bed +5, bed on time +5.
-- **Shop (plan treats):** planned treats cost about half of a slip, weekend prices are lower, every treat has a weekly limit, drinks can only be planned Fri–Sun.
-- **Slips (penalties):** log sugar, takeout, unplanned gaming etc. after the fact. They cost double once you're over the weekly limit.
-- **Together:** higher weekly score +20; both hit the minimum 5+ days = +30 each.
-- **Ranks E→S:** rest tokens, tier-2/3 treats, ×1.1/×1.2 quest multipliers. The habit counter aims for 66 days.
+- **Daily Minimum:** weekdays = check-in + one body quest (cardio, strength or 7k steps). Weekends = check-in only. Missed a check-in? Fill in yesterday until 12:00.
+- **Exercise in minutes:** 30 moderate min = 20 pts, vigorous counts double (max 40/session). Strength = 20 for a 20+ min session. Hitting the weekly active goal (150 min, rising with rank) = +25.
+- **Check-in:** screen time vs allowance (shrinks with rank), sleep 7–9h, phone out of bed, bed on time.
+- **If-then plans:** up to 5 a week ("If it's 7:30 on a weekday, then I run"). Each kept plan +5.
+- **Shop & slips:** planned treats cost about half of a slip, weekend prices are lower, weekly limits, slips past the limit cost double.
+- **Together:** weekly winner +20; both hit the minimum 5+ days = +30 each; a new **couple challenge** every week puts +80 in the shared **visit pot** (you can add points too, and claim the reward when it's full).
+- **Sunday review:** WEEK tab → Review: both of your stats, a day chart, and suggestions (one tap to apply).
+- **Ranks E→S:** rest tokens, bigger treats, ×1.1/×1.2 quests, and goals get gradually harder (can be turned off).
+- **Achievements:** 20 badges, each pays XP once. The habit counter aims for 66 days.
 
 Every number is editable in Settings.
 
 ## Files
-- `index.html`, `styles.css`, `app.js`: the app
-- `store.js`: data + sync (demo mode or Firebase)
-- `config.js`: **your Firebase settings go here**
-- `sw.js`, `manifest.webmanifest`, icons: make it installable / offline
+- `public/`: the app (`index.html`, `styles.css`, `app.js`, `logic.js` = game rules, `store.js` = data/sync, `config.js` = Firebase settings, `sw.js` = offline + push)
+- `netlify/functions/`: `notify` (partner alerts), `reminders` (hourly), `steps` (iPhone Shortcut), `summary` (widget)
+- `netlify.toml`, `package.json`: tell Netlify to publish `public/` and run the functions

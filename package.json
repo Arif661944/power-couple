@@ -1,0 +1,9 @@
+{
+  "name": "power-couple",
+  "private": true,
+  "type": "module",
+  "description": "Points app for two. Static site in public/, server functions in netlify/functions/.",
+  "dependencies": {
+    "firebase-admin": "^14.6.0"
+  }
+}

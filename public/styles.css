@@ -214,3 +214,58 @@ body[data-theme="d"] .tick { border-radius: 12px; border-width: 1.5px; }
 .e1-head h1 { font-size: clamp(26px, 8vw, 34px); white-space: nowrap; }
 .head-right { flex-shrink: 0; }
 .rank-badge { white-space: nowrap; }
+
+/* ---------- v3 additions ---------- */
+.bar { height: 12px; border: 2px solid var(--ink); background: transparent; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--meter); }
+.bar.ok i { background: var(--plus); }
+body[data-theme="d"] .bar { border-width: 1.5px; border-radius: 6px; }
+.ch-title { font-family: var(--head); font-weight: 400; font-size: 18px; line-height: 1.2; }
+body[data-theme="d"] .ch-title { font-style: italic; font-weight: 700; font-size: 22px; }
+.ch-row { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 700; }
+.ch-row .plus, .rv-col .plus { color: var(--plus); }
+.rv-col .minus { color: var(--minus); }
+.plan-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.plan-row.done .plan-txt { opacity: 0.7; }
+.plan-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; font-weight: 700; }
+.plan-txt small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.links-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.subtabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: var(--line-w) solid var(--ink); }
+.sub { background: none; border: none; border-right: var(--line-w) solid var(--ink); padding: 12px 2px; font-size: 12px; font-weight: 700; min-height: 44px; }
+.sub:last-child { border-right: none; }
+.sub.on { background: var(--accent); color: var(--on-accent); }
+body[data-theme="e1"] .sub { font-family: var(--head); font-weight: 400; }
+.seg.wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+.rv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.rv-col { gap: 6px; font-size: 12px; padding: 12px; }
+.rv-col b { font-size: 15px; }
+.rv-col .big { font-family: var(--head); font-size: 26px; line-height: 1; }
+.daychart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.dc-col { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; }
+.dc-col .plus { color: var(--plus); }
+.dc-bars { height: 90px; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 3px; border-bottom: 2px solid var(--ink); }
+.dc-bars i { width: 40%; display: block; }
+.dc-a, .key.a { background: var(--plus); }
+.dc-s, .key.s { background: var(--meter); }
+.dc-s.over { background: var(--minus); }
+.key { display: inline-block; width: 10px; height: 10px; vertical-align: middle; margin: 0 2px 0 6px; }
+.sugg { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-bottom: 1px dashed var(--muted); font-size: 14px; }
+.sugg:last-child { border-bottom: none; }
+.sugg .btn { align-self: flex-start; }
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.day-chip { position: relative; }
+.day-chip input { position: absolute; opacity: 0; inset: 0; }
+.day-chip span { display: flex; align-items: center; justify-content: center; min-height: 44px; border: var(--line-w) solid var(--ink); font-size: 12px; font-weight: 700; }
+.day-chip input:checked + span { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.day-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.badges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.badge { border: var(--line-w) dashed var(--muted); padding: 12px; display: flex; flex-direction: column; gap: 4px; opacity: 0.6; }
+.badge.got { border-style: solid; border-color: var(--accent); opacity: 1; background: var(--panel); }
+.badge b { font-size: 14px; }
+.badge small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.b-icon { font-size: 22px; color: var(--accent); line-height: 1; }
+.b-xp { font-size: 11px; font-weight: 700; color: var(--muted); }
+.steps-howto { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.45; }
+code { font-family: 'Courier Prime', monospace; font-size: 12px; background: var(--bg); padding: 1px 4px; overflow-wrap: anywhere; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.modal .seg .check { font-size: 13px; }

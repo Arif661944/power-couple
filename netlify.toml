@@ -1,0 +1,8 @@
+# The app itself is the static site in public/.
+# Server functions (notifications, automatic steps, widget data) live in netlify/functions/.
+[build]
+  publish = "public"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"

@@ -24,3 +24,7 @@ window.FIREBASE_CONFIG = {
   appId: "1:864847689769:web:58448bdf57331e8c9ec438",
   measurementId: "G-LEGYPFGL2E"
 };
+
+// Web push key (public). Firebase console → Project settings → Cloud Messaging →
+// Web Push certificates → Generate key pair → copy the "Key pair" value here.
+window.FIREBASE_VAPID_KEY = '';
