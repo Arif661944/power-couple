@@ -1,7 +1,7 @@
 // POST {code, who, steps}: called by the iPhone Shortcut every evening with today's step count from Apple Health.
 // Records the count, and logs the 7,000+ steps quest automatically (once a day).
 import { json, readBody, validCode, validWho, loadCouple, pushTo } from '../lib/firebase.mjs';
-import { dayKey } from '../../public/logic.js';
+import { dayKey, NAMES } from '../../public/logic.js';
 
 export function parseSteps(v) {
   let s = String(v ?? '').trim();
@@ -30,7 +30,7 @@ export default async (req) => {
       const pts = q?.pts || 10;
       await entries.doc(`autosteps-${who}-${day}`).set({ who, kind: 'earn', questId: 'steps', cat: 'body', auto: true, steps: n, label: `7,000+ steps (auto: ${n.toLocaleString('en-US')})`, pts, day, ts });
       logged = true;
-      const name = couple.data.settings?.names?.[who] || 'Your partner';
+      const name = NAMES[who];
       await pushTo(couple, who === 'p1' ? 'p2' : 'p1', 'Power Couple', `${name}: ${n.toLocaleString('en-US')} steps today (+${pts})`).catch(() => {});
     }
   }

@@ -1,3 +1,6 @@
+// Fixed player names
+export const NAMES = { p1: 'Magis', p2: 'Carmenita' };
+
 // Power Couple game rules. Pure functions only (no DOM), so the server can reuse them.
 
 // ---------- dates (device-local) ----------

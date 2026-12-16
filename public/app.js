@@ -1,7 +1,7 @@
 import { createStore, newCode, uid, migrateSettings } from './store.js';
 import {
   dayKey, parseDay, addDays, fmtMin, signed, other, DAY_NAMES,
-  RANKS, questMult, qmax, CAT, screenAllowance, checkinPoints, compute as computeAll, CHAMP_BONUS,
+  RANKS, questMult, qmax, CAT, screenAllowance, checkinPoints, compute as computeAll, CHAMP_BONUS, NAMES,
 } from './logic.js';
 
 // ================= state & helpers =================
@@ -21,12 +21,12 @@ let weekSub = 'review';
 let currentCat = 'body';
 let reviewWeek = null;
 let pendingRender = false;
-const onboard = { step: 'side', me: null, myName: '', partnerName: '', joinCode: '' };
+const onboard = { step: 'side', me: null, joinCode: '' };
 const theme = () => document.body.dataset.theme;
 const isD = () => theme() === 'd';
 const today = () => dayKey(Date.now());
 const compute = () => computeAll(data.settings, data.entries, prefs.me);
-const nameOf = (p) => (data.settings.names?.[p] || (p === prefs.me ? 'You' : 'Partner'));
+const nameOf = (p) => NAMES[p];
 const myQuests = () => (data.settings.quests || []).filter((q) => q.for === 'both' || q.for === prefs.me || !q.for);
 const rankName = (i) => (isD() ? RANKS[i].d : RANKS[i].e1);
 
@@ -496,14 +496,8 @@ function renderOnboarding() {
   if (onboard.step === 'side') {
     body = `<h1 class="ob-title">Power Couple</h1>
       <p class="muted">Tap quests to earn points, spend them on treats. Who's holding this phone?</p>
-      <button class="ob-card e1card" data-act="ob-side" data-me="p1"><b>Player 1</b><span>Training Arc look · dark manga</span></button>
-      <button class="ob-card dcard" data-act="ob-side" data-me="p2"><b>Player 2</b><span>The Apothecary look · vintage pharmacy</span></button>`;
-  } else if (onboard.step === 'names') {
-    body = `<h1 class="ob-title">Names</h1>
-      <label class="field"><span>Your name</span><input class="input" id="ob-my" value="${esc(onboard.myName)}" maxlength="24" autocomplete="given-name"></label>
-      <label class="field"><span>Your partner's name</span><input class="input" id="ob-partner" value="${esc(onboard.partnerName)}" maxlength="24"></label>
-      <button class="btn primary wide" data-act="ob-names">Next</button>
-      <button class="link" data-act="ob-back" data-step="side">← Back</button>`;
+      <button class="ob-card e1card" data-act="ob-side" data-me="p1"><b>${NAMES.p1}</b><span>Training Arc</span></button>
+      <button class="ob-card dcard" data-act="ob-side" data-me="p2"><b>${NAMES.p2}</b><span>The Apothecary</span></button>`;
   } else {
     body = `<h1 class="ob-title">Your shared space</h1>
       <p class="muted">${synced ? 'One of you creates the space, the other joins with its pairing code.' : 'Demo mode: data stays on this phone.'}</p>
@@ -511,7 +505,7 @@ function renderOnboarding() {
       <div class="or">or join your partner's</div>
       <input class="input" id="ob-code" placeholder="Pairing code" value="${esc(onboard.joinCode)}" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Pairing code">
       <button class="btn wide" data-act="ob-join">Join with code</button>
-      <button class="link" data-act="ob-back" data-step="names">← Back</button>`;
+      <button class="link" data-act="ob-back" data-step="side">← Back</button>`;
   }
   $app.innerHTML = `<div class="onboard">${body}</div>`;
 }
@@ -519,11 +513,6 @@ async function finishOnboarding(code) {
   prefs = { me: onboard.me, code, theme: onboard.me === 'p2' ? 'd' : 'e1' };
   savePrefs();
   await connect();
-  if (!store) return;
-  const names = { ...(store.settings.names || {}) };
-  if (onboard.myName) names[prefs.me] = onboard.myName;
-  if (onboard.partnerName && !names[other(prefs.me)]) names[other(prefs.me)] = onboard.partnerName;
-  store.updateSettings({ names });
 }
 
 // ================= modal & toast =================
@@ -660,13 +649,8 @@ const actions = {
   'switch-side': () => { prefs.me = other(prefs.me); prefs.theme = prefs.me === 'p2' ? 'd' : 'e1'; savePrefs(); tab = 'home'; render(); },
   reset: () => openModal({ title: 'Log out this phone?', body: '<p>Your shared data stays safe. You can rejoin with the pairing code.</p>',
     actions: [{ label: 'Cancel' }, { label: 'Log out', danger: true, run: () => { localStorage.removeItem(PREFS_KEY); location.hash = ''; location.reload(); } }] }),
-  'ob-side': (d) => { onboard.me = d.me; onboard.step = 'names'; renderOnboarding(); },
+  'ob-side': (d) => { onboard.me = d.me; onboard.step = 'space'; renderOnboarding(); },
   'ob-back': (d) => { onboard.step = d.step; renderOnboarding(); },
-  'ob-names': () => {
-    onboard.myName = $app.querySelector('#ob-my').value.trim();
-    onboard.partnerName = $app.querySelector('#ob-partner').value.trim();
-    onboard.step = 'space'; renderOnboarding();
-  },
   'ob-create': () => finishOnboarding(newCode()),
   'ob-join': () => {
     const code = $app.querySelector('#ob-code').value.trim().toLowerCase().replace(/\s+/g, '');
