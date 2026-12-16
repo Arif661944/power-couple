@@ -1,6 +1,6 @@
 // Keeps the app opening instantly, works offline, and shows push notifications.
 // Bump VERSION whenever files change so phones pick up the update.
-const VERSION = 'pc-v10';
+const VERSION = 'pc-v11';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './logic.js', './store.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

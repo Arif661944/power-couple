@@ -161,9 +161,9 @@ function homeE1(c) {
   </header>
   <section class="rival" aria-label="This week's score">
     <div class="rv-left"></div><div class="rv-right"></div>
-    <div class="rv-me"><span>${esc(nameOf(c.me)).toUpperCase()}</span><b>${my.week}</b>${delta(my)}</div>
+    <div class="rv-me"><span>${esc(nameOf(c.me))}</span><b>${my.week}</b>${delta(my)}</div>
     <div class="bubble">${esc(bubble)}</div>
-    <div class="rv-them"><span>${esc(nameOf(c.them)).toUpperCase()} · ${RANKS[th.rank].r}</span><b>${th.week}</b>${delta(th)}</div>
+    <div class="rv-them"><span>${esc(nameOf(c.them))} · ${RANKS[th.rank].r}</span><b>${th.week}</b>${delta(th)}</div>
     <span class="sfx" aria-hidden="true">ゴゴゴ</span><span class="vs">VS</span>
     
   </section>
@@ -180,8 +180,8 @@ function homeD(c) {
   <section class="rx">
     <div class="rx-top"><span>℞ THIS WEEK</span><span>${date}</span></div>
     <div class="rx-grid">
-      <div><span class="rx-k">${esc(nameOf(c.me)).toUpperCase()}</span><b class="rx-n accent">${my.week}</b>${delta(my)}</div>
-      <div><span class="rx-k">${esc(nameOf(c.them)).toUpperCase()} · ${esc(RANKS[th.rank].r)}</span><b class="rx-n">${th.week}</b>${delta(th)}</div>
+      <div><span class="rx-k">${esc(nameOf(c.me))}</span><b class="rx-n accent">${my.week}</b>${delta(my)}</div>
+      <div><span class="rx-k">${esc(nameOf(c.them))} · ${esc(RANKS[th.rank].r)}</span><b class="rx-n">${th.week}</b>${delta(th)}</div>
     </div>
   </section>
   ${rankBlock(c, 'd-meter')}
