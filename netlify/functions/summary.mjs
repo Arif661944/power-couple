@@ -1,6 +1,6 @@
 // GET ?code=...&who=p1: small JSON summary for the Scriptable home-screen widget.
 import { json, validCode, validWho, loadCouple } from '../lib/firebase.mjs';
-import { compute, RANKS, NAMES } from '../../public/logic.js';
+import { compute, RANKS, NAMES, dayKey } from '../../public/logic.js';
 
 export default async (req) => {
   const u = new URL(req.url);
@@ -13,9 +13,12 @@ export default async (req) => {
   const s = couple.data.settings;
   const c = compute(s, entries, who);
   const me = c.P[who], them = c.P[c.them];
+  const today = dayKey(Date.now()), since = Number(s.resetAt) || 0;
+  const water = entries.filter((e) => e.kind === 'water' && e.who === who && (e.day || dayKey(e.ts)) === today && (e.ts || 0) >= since)
+    .reduce((t, e) => t + (Number(e.ml) || 0), 0);
   return json({
     title: who === 'p2' ? 'THE APOTHECARY' : 'TRAINING ARC',
-    me: { name: NAMES[who], week: me.week, balance: me.bal, rank: RANKS[me.rank].r, today: me.todayEarn, checkin: !!me.checkinToday },
+    me: { name: NAMES[who], week: me.week, balance: me.bal, rank: RANKS[me.rank].r, today: me.todayEarn, checkin: !!me.checkinToday, water, streak: me.streak || 0 },
     them: { name: NAMES[c.them], week: them.week },
   });
 };
