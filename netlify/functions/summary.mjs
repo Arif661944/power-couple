@@ -17,8 +17,8 @@ export default async (req) => {
   const water = entries.filter((e) => e.kind === 'water' && e.who === who && (e.day || dayKey(e.ts)) === today && (e.ts || 0) >= since)
     .reduce((t, e) => t + (Number(e.ml) || 0), 0);
   return json({
-    title: who === 'p2' ? 'THE APOTHECARY' : 'TRAINING ARC',
-    me: { name: NAMES[who], week: me.week, balance: me.bal, rank: RANKS[me.rank].r, today: me.todayEarn, checkin: !!me.checkinToday, water, streak: me.streak || 0 },
+    title: s.solo ? 'magis journal' : who === 'p2' ? 'THE APOTHECARY' : 'TRAINING ARC',
+    me: { name: NAMES[who], week: me.week, balance: me.bal, rank: RANKS[me.rank].r, today: s.solo ? (me.todayGain || 0) - (me.todayLoss || 0) : me.todayEarn, checkin: !!me.checkinToday, water, streak: me.streak || 0 },
     them: { name: NAMES[c.them], week: them.week },
   });
 };

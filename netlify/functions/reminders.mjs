@@ -18,7 +18,7 @@ export default async () => {
     if (!s || !couple.data.push) continue;
     const snap = await couple.ref.collection('entries').where('day', '==', today).get();
     const entries = snap.docs.map((d) => d.data());
-    for (const who of ['p1', 'p2']) {
+    for (const who of s.solo ? ['p1'] : ['p1', 'p2']) {
       if (!(couple.data.push[who] || []).length) continue;
       const mine = entries.filter((e) => e.who === who && (s.resetAt ? e.ts >= s.resetAt : true));
       const checkin = mine.some((e) => e.kind === 'checkin');
@@ -26,8 +26,8 @@ export default async () => {
       let msg = null;
       if (hour === 10 && !checkin) msg = 'Morning check-in: 10 seconds, up to +25.';
       if (hour === 21 && !any) msg = 'Nothing logged today yet. A quick quest before bed?';
-      if (hour === 19 && weekday === 'Sun') msg = 'Last day of the week! Check the versus and your weekly review.';
-      if (msg) await pushTo(couple, who, 'Power Couple', msg).catch((e) => console.error('push failed', e.message));
+      if (hour === 19 && weekday === 'Sun') msg = s.solo ? 'Sunday: a good time to look back at your week (Trackers → Week) and carry open tasks over.' : 'Last day of the week! Check the versus and your weekly review.';
+      if (msg) await pushTo(couple, who, s.solo ? 'magis journal' : 'Power Couple', msg).catch((e) => console.error('push failed', e.message));
     }
   }
 };

@@ -35,7 +35,9 @@ export default async (req) => {
       await entries.doc(`autosteps-${who}-${day}`).set({ who, kind: 'earn', questId: 'steps', cat: 'body', auto: true, steps: n, label: `7,000+ steps (auto: ${n.toLocaleString('en-US')})`, pts, day, ts });
       logged = true;
       const name = NAMES[who];
-      await pushTo(couple, who === 'p1' ? 'p2' : 'p1', 'Power Couple', `${name}: ${n.toLocaleString('en-US')} steps today (+${pts})`).catch(() => {});
+      // Single-person journal: tell yourself the steps were counted; otherwise tell the partner.
+      if (s.solo) await pushTo(couple, who, 'magis journal', `${n.toLocaleString('en-US')} steps today: +${pts}`).catch(() => {});
+      else await pushTo(couple, who === 'p1' ? 'p2' : 'p1', 'Power Couple', `${name}: ${n.toLocaleString('en-US')} steps today (+${pts})`).catch(() => {});
     }
   }
   return json({ ok: true, steps: n, logged, message: n >= 7000 ? (logged ? 'Steps quest logged!' : 'Already logged today.') : `${7000 - n} steps to go.` });

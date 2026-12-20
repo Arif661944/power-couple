@@ -2,7 +2,7 @@ import { createStore, newCode, uid, migrateSettings, backendKind, claudeDb, loca
 import {
   dayKey, parseDay, addDays, fmtMin, signed, other, DAY_NAMES, weekOfDay,
   RANKS, questMult, qmax, CAT, screenAllowance, checkinPoints, compute as computeAll, CHAMP_BONUS,
-  HABIT_DAYS, TEAM_BONUS, GOAL_BONUS, MEETING_PTS, LEVEL_NAMES, NAMES,
+  HABIT_DAYS, TEAM_BONUS, GOAL_BONUS, MEETING_PTS, LEVEL_NAMES,
 } from './logic.js';
 import { play, soundOpts, setSound, SOUND_NAMES, quietNow } from './sfx.js';
 
@@ -21,6 +21,9 @@ let data = null;                  // { settings, entries, mode, push }
 let tab = 'home';
 let weekSub = 'review';
 let usSub = 'tasks';
+let homeCat = 'body'; // which quest group the home screen shows
+// Journal state
+let logDay = null, logView = 'day', logKind = 'task', calMonth = null, trackMonth = null, openList = null;
 let seenSince = 0;                 // when this phone last opened the app (ms)
 let backend = null;               // 'synced' | 'shared' | 'demo'
 let interacted = false;           // sounds only after the first tap
@@ -33,6 +36,7 @@ const theme = () => document.body.dataset.theme;
 const isD = () => theme() === 'd';
 const today = () => dayKey(Date.now());
 const compute = () => computeAll(data.settings, data.entries, prefs.me);
+const NAMES = { p1: 'magis', p2: 'carmenita' }; // fixed names, always lowercase
 const nameOf = (p) => (p === 'both' ? 'Both of you' : NAMES[p] || 'Partner');
 const myQuests = () => (data.settings.quests || []).filter((q) => !q.hidden && (q.for === 'both' || q.for === prefs.me || !q.for));
 const liveTreats = () => (data.settings.treats || []).filter((t) => !t.hidden);
@@ -65,10 +69,10 @@ function render() {
   const a = document.activeElement;
   if (a && a !== document.body && $app.contains(a) && a.matches('input, textarea, select')) { pendingRender = true; return; }
   pendingRender = false;
-  document.body.dataset.theme = prefs.theme || (prefs.me === 'p2' ? 'd' : 'e1');
+  document.body.dataset.theme = 'e1'; // single-person journal: one look
   if (!data) return;
   const c = compute();
-  const views = { home: isD() ? homeD : homeE1, cat: screenCategory, slips: screenSlips, badges: screenBadges, ranks: screenRanks, check: screenCheck, shop: screenShop, week: screenWeek, settings: screenSettings, rules: screenRules, us: screenUs, manage: screenManage };
+  const views = { home: homeE1, log: screenJournal, track: screenTrackers, lists: screenLists, cat: screenCategory, slips: screenSlips, badges: screenBadges, ranks: screenRanks, check: screenCheck, shop: screenShop, week: screenWeek, settings: screenSettings, rules: screenRules, us: screenUs, manage: screenManage };
   const offline = data.mode === 'offline' ? `<div class="offline-bar" role="status"><span>Offline: this is the copy saved on this phone${data.savedAt ? ` at ${esc(backTxt(data.savedAt).replace(/^at /, ''))}` : ''}. Changes won't save until you're back.</span><button class="btn small" data-act="reload">Try again</button></div>` : '';
   $app.innerHTML = offline + (views[tab] || views.home)(c) + nav();
   afterRender(c);
@@ -125,7 +129,7 @@ function celebrate(c) {
         if (last.champ === c.me) bits.push(`You won last week (+${CHAMP_BONUS})`);
         else if (last.champ) bits.push(`${nameOf(last.champ)} won last week`);
         if (last.teamHit) bits.push(`team target hit (+${TEAM_BONUS} each)`);
-        if (bits.length) setTimeout(() => { toast(bits.join(', ') + '. Fresh week, fresh start.'); if (last.champ === c.me || last.teamHit) sound('win'); }, 500);
+        if (bits.length && !SOLO) setTimeout(() => { toast(bits.join(', ') + '. Fresh week, fresh start.'); if (last.champ === c.me || last.teamHit) sound('win'); }, 500);
       }
     }
   } catch { /* storage unavailable */ }
@@ -134,9 +138,9 @@ function celebrate(c) {
 function nav() {
   const L = isD()
     ? { home: 'Counter', check: 'Check-up', us: 'Together', shop: 'Shelf', week: 'Ledger' }
-    : { home: 'ARC', check: 'CHECK-IN', us: 'US', shop: 'SHOP', week: 'WEEK' };
+    : { home: 'Today', log: 'Journal', track: 'Trackers', lists: 'Lists', shop: 'Shop' };
   return `<nav class="nav"><div class="nav-inner">${Object.entries(L).map(([k, v]) =>
-    `<button class="nav-btn${tab === k || (['cat', 'slips', 'badges', 'ranks'].includes(tab) && k === 'home') ? ' on' : ''}" data-act="tab" data-tab="${k}" aria-current="${tab === k ? 'page' : 'false'}">${v}${k === 'us' && usBadge() ? '<i class="dot" aria-label="new"></i>' : ''}</button>`).join('')}</div></nav>`;
+    `<button class="nav-btn${tab === k || (['cat', 'slips'].includes(tab) && k === 'home') || (['check', 'week', 'badges', 'ranks'].includes(tab) && k === 'track') ? ' on' : ''}" data-act="tab" data-tab="${k}" aria-current="${tab === k ? 'page' : 'false'}" aria-label="${v}">${isD() ? '' : navIcon(k)}<span class="nv-t">${v}</span>${k === 'us' && usBadge() ? '<i class="dot" aria-label="new"></i>' : ''}</button>`).join('')}</div></nav>`;
 }
 const gear = () => `<button class="icon-btn" data-act="tab" data-tab="settings" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`;
 
@@ -179,7 +183,7 @@ const catIcon = (k, size = 28) => `<svg aria-hidden="true" width="${size}" heigh
 function catGroups() {
   const groups = {};
   for (const q of myQuests()) { const k = q.cat === 'life' ? 'home' : (q.cat || 'other'); (groups[k] ||= []).push(q); }
-  return ['body', 'mind', 'care', 'home', 'us', 'other'].filter((k) => groups[k]).map((k) => [k, groups[k]]);
+  return ['body', 'mind', 'care', 'home', 'us', 'other'].filter((k) => groups[k] && !(SOLO && k === 'us')).map((k) => [k, groups[k]]);
 }
 // One-tap row for the quests this person logged on at least 3 of the last 14 days and hasn't finished today.
 function usualQuests(c) {
@@ -243,7 +247,7 @@ function questList(c, qs) {
   const my = c.P[c.me];
   const meta = (q) => {
     const n = my.todayCounts[q.id] || 0, max = qmax(q), full = n >= max;
-    const count = full ? (isD() ? 'pts only' : 'PTS ONLY') : max > 1 && max !== Infinity ? `${n}/${max}` : '';
+    const count = full ? (isD() ? 'pts only' : 'pts only') : max > 1 && max !== Infinity ? `${n}/${max}` : '';
     return { n, full, count, pts: questPts(q, my) };
   };
   if (isD()) return `<div class="doses">${qs.map((q) => {
@@ -260,7 +264,7 @@ function screenCategory(c) {
   if (!g) return '<p class="muted">No quests yet.</p>';
   const [k, qs] = g, my = c.P[c.me];
   const earned = qs.reduce((a, q) => a + (my.todayCounts[q.id] || 0) * questPts(q, my), 0);
-  return `<div class="cat-head"><button class="icon-btn" data-act="tab" data-tab="home" aria-label="Back">${'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'}</button><span class="cat-badge">${catIcon(k, 30)}</span><div><h2 class="screen-title">${isD() ? CAT[k] : CAT[k].toUpperCase()}</h2><span class="muted small">+${earned} today from ${CAT[k].toLowerCase()}</span></div></div>
+  return `<div class="cat-head"><button class="icon-btn" data-act="tab" data-tab="home" aria-label="Back">${'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'}</button><span class="cat-badge">${catIcon(k, 30)}</span><div><h2 class="screen-title">${CAT[k]}</h2><span class="muted small">+${earned} today from ${CAT[k].toLowerCase()}</span></div></div>
   ${questList(c, qs)}
   ${k === 'us' ? `<p class="muted small">Trying new things together keeps a relationship from going stale, and saying thanks lifts both of you the next day. See the Rulebook for the studies.</p>` : ''}
   <div class="cat-switch">${catGroups().filter(([x]) => x !== k).map(([x]) => `<button class="link" data-act="open-cat" data-v="${x}">${CAT[x]} →</button>`).join('')}</div>`;
@@ -269,7 +273,272 @@ function screenCategory(c) {
 const delta = (p) => `<span class="delta">${p.todayGain ? `<i class="g">+${p.todayGain}</i>` : ''}${p.todayLoss ? `<i class="r">−${p.todayLoss}</i>` : ''}${!p.todayGain && !p.todayLoss ? '<i class="z">±0 today</i>' : ''}</span>`;
 
 // ----- E1: Training Arc (dark manga) -----
+
+// ======================================================================
+// Personal bullet journal (single person: magis)
+// ======================================================================
+const SOLO = true;
+const confirmDelete = (msg) => { try { return window.confirm(msg); } catch { return true; } };
+const SOLO_HIDE_BADGES = ['champ', 'team10', 'team4', 'goal1', 'meet4'];
+const MOODS = [
+  { v: 1, e: '😞', t: 'Awful', c: '#7D8BA6' },
+  { v: 2, e: '😕', t: 'Meh', c: '#AFC2DD' },
+  { v: 3, e: '😐', t: 'Okay', c: '#FFD98A' },
+  { v: 4, e: '🙂', t: 'Good', c: '#8FE3C6' },
+  { v: 5, e: '😄', t: 'Great', c: '#4FD0EA' },
+];
+const moodOf = (dk) => Number(data.settings.moods?.[dk]) || 0;
+const moodC = (v) => MOODS.find((m) => m.v === v)?.c || '';
+const BULLET = { task: '•', event: '○', note: '–' };
+const KIND_LABEL = { task: 'Task', event: 'Event', note: 'Note' };
+const logItems = (dk) => vals(data.settings.bujo).filter((x) => x.day === dk).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+const openBefore = (dk) => vals(data.settings.bujo).filter((x) => x.kind === 'task' && x.state === 'open' && x.day < dk);
+const monthKeyOf = (dk) => dk.slice(0, 7);
+const monthName = (mk) => parseDay(mk + '-01').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+const addMonths = (mk, n) => { const d = parseDay(mk + '-01'); d.setMonth(d.getMonth() + n); return dayKey(d).slice(0, 7); };
+const daysIn = (mk) => { const d = parseDay(mk + '-01'); return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); };
+const longDay = (dk) => parseDay(dk).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const ICON = (d, w = 18) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const IC = {
+  check: '<path d="M5 12l5 5 9-10"/>', move: '<path d="M5 12h12M13 6l6 6-6 6"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', star: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/>',
+};
+function moodPicker(dk, cls = '') {
+  const cur = moodOf(dk);
+  return `<div class="mood-pick ${cls}" role="group" aria-label="Mood">${MOODS.map((m) => `<button class="mood-b${cur === m.v ? ' on' : ''}" data-act="mood-set" data-day="${dk}" data-v="${m.v}" aria-label="${m.t}" aria-pressed="${cur === m.v}" style="--mc:${m.c}"><span>${m.e}</span><small>${m.t}</small></button>`).join('')}</div>`;
+}
+function logRow(x) {
+  const st = x.state || 'open';
+  const sym = x.kind === 'task' ? (st === 'done' ? '×' : st === 'moved' ? '>' : st === 'cancelled' ? '•' : '•') : BULLET[x.kind];
+  return `<div class="lg-row k-${x.kind} s-${st}${x.pri ? ' pri' : ''}">
+    <button class="lg-b" ${x.kind === 'task' && st !== 'moved' ? `data-act="log-tick" data-id="${esc(x.id)}" aria-label="${st === 'done' ? 'Mark not done' : 'Mark done'}"` : 'disabled aria-hidden="true"'}>${sym}</button>
+    <span class="lg-t">${esc(x.text)}${st === 'moved' ? ' <small>moved to tomorrow</small>' : ''}</span>
+    <span class="lg-acts">
+      <button data-act="log-pri" data-id="${esc(x.id)}" aria-label="Priority" class="${x.pri ? 'on' : ''}">${ICON(IC.star, 16)}</button>
+      ${x.kind === 'task' && st === 'open' ? `<button data-act="log-move" data-id="${esc(x.id)}" aria-label="Move to tomorrow">${ICON(IC.move, 16)}</button>` : ''}
+      <button data-act="log-del" data-id="${esc(x.id)}" aria-label="Delete">${ICON(IC.x, 16)}</button>
+    </span>
+  </div>`;
+}
+function logAddBar(dk, id = 'log-text') {
+  return `<div class="lg-add">
+    <div class="lg-kinds">${Object.keys(BULLET).map((k) => `<button class="lg-kind${logKind === k ? ' on' : ''}" data-act="log-kind" data-v="${k}"><b>${BULLET[k]}</b> ${KIND_LABEL[k]}</button>`).join('')}</div>
+    <form class="lg-form" data-submit="log-add" data-day="${dk}" data-input="${id}"><input class="input" id="${id}" placeholder="${logKind === 'task' ? 'Something to do…' : logKind === 'event' ? 'Something that happens…' : 'A thought, an idea…'}" autocomplete="off" maxlength="140"><button class="btn primary" type="submit" aria-label="Add">${ICON(IC.plus, 20)}</button></form>
+  </div>`;
+}
+
+// ---- Journal tab: Day / Month ----
+function screenJournal(c) {
+  const t = today();
+  if (!logDay) logDay = t;
+  if (!calMonth) calMonth = monthKeyOf(t);
+  const subs = { day: 'Day', month: 'Month' };
+  const head = `<div class="title-row"><h2 class="screen-title">Journal</h2>${gear()}</div>
+  <div class="subtabs two">${Object.entries(subs).map(([k, v]) => `<button class="sub${logView === k ? ' on' : ''}" data-act="log-view" data-v="${k}">${v}</button>`).join('')}</div>`;
+  return head + (logView === 'month' ? journalMonth(c) : journalDay(c));
+}
+function journalDay(c) {
+  const t = today(), dk = logDay, items = logItems(dk);
+  const carry = dk === t ? openBefore(t) : [];
+  const earned = Math.max(0, c.P[c.me].earnByDay[dk] || 0);
+  const tasks = items.filter((x) => x.kind === 'task'), done = tasks.filter((x) => x.state === 'done').length;
+  return `
+  <div class="jr-date">
+    <button class="icon-btn" data-act="log-day" data-v="-1" aria-label="Previous day">${ICON(IC.left, 22)}</button>
+    <div><b>${esc(longDay(dk))}</b><small>${dk === t ? 'Today' : dk < t ? 'Past day' : 'Upcoming'} · ${done}/${tasks.length} tasks · +${earned} pts</small></div>
+    <button class="icon-btn" data-act="log-day" data-v="1" aria-label="Next day">${ICON(IC.right, 22)}</button>
+  </div>
+  ${dk !== t ? '<button class="link jr-today" data-act="log-day" data-v="today">Back to today</button>' : ''}
+  <div class="card jr-mood"><span class="kicker">Mood</span>${moodPicker(dk)}</div>
+  ${carry.length ? `<div class="card jr-carry"><span><b>${plural(carry.length, 'open task')}</b> from earlier days</span><button class="btn small primary" data-act="log-migrate">Move to today</button></div>` : ''}
+  <div class="card jr-log">
+    ${items.length ? items.map(logRow).join('') : `<p class="muted small jr-empty">Nothing logged yet. Jot down tasks (•), events (○) and notes (–) as the day goes.</p>`}
+  </div>
+  ${logAddBar(dk)}
+  <p class="muted small jr-key">Key: • task · × done · > moved · ○ event · – note · ★ priority</p>`;
+}
+function journalMonth(c) {
+  const mk = calMonth, n = daysIn(mk), first = (parseDay(mk + '-01').getDay() + 6) % 7, t = today();
+  const all = vals(data.settings.bujo).filter((x) => monthKeyOf(x.day || '') === mk);
+  const byDay = {}; for (const x of all) (byDay[x.day] ||= []).push(x);
+  const cells = [];
+  for (let i = 0; i < first; i++) cells.push('<span class="cal-c empty"></span>');
+  for (let d = 1; d <= n; d++) {
+    const dk = `${mk}-${String(d).padStart(2, '0')}`, xs = byDay[dk] || [], m = moodOf(dk);
+    const ev = xs.some((x) => x.kind === 'event'), op = xs.some((x) => x.kind === 'task' && x.state === 'open');
+    cells.push(`<button class="cal-c${dk === t ? ' today' : ''}${m ? ' mood' : ''}" style="${m ? `--mc:${moodC(m)}` : ''}" data-act="log-open-day" data-v="${dk}" aria-label="${esc(longDay(dk))}"><b>${d}</b><span class="cal-dots">${ev ? '<i class="ev"></i>' : ''}${op ? '<i class="op"></i>' : ''}${xs.length && !ev && !op ? '<i></i>' : ''}</span></button>`);
+  }
+  const tasks = all.filter((x) => x.kind === 'task').sort((a, b) => a.day.localeCompare(b.day));
+  const events = all.filter((x) => x.kind === 'event').sort((a, b) => a.day.localeCompare(b.day));
+  const dayLbl = (dk) => parseDay(dk).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return `
+  <div class="jr-date">
+    <button class="icon-btn" data-act="cal-month" data-v="-1" aria-label="Previous month">${ICON(IC.left, 22)}</button>
+    <div><b>${esc(monthName(mk))}</b><small>${plural(events.length, 'event')} · ${tasks.filter((x) => x.state === 'done').length}/${tasks.length} tasks done</small></div>
+    <button class="icon-btn" data-act="cal-month" data-v="1" aria-label="Next month">${ICON(IC.right, 22)}</button>
+  </div>
+  <div class="card cal">
+    <div class="cal-h">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span>${x}</span>`).join('')}</div>
+    <div class="cal-g">${cells.join('')}</div>
+    <div class="cal-leg"><span><i class="ev"></i>event</span><span><i class="op"></i>open task</span><span><i class="md"></i>mood</span></div>
+  </div>
+  ${events.length ? `<div class="card"><h3 class="sub-title">Events</h3>${events.map((x) => `<button class="cal-li" data-act="log-open-day" data-v="${x.day}"><span class="cal-d">${dayLbl(x.day)}</span><span>○ ${esc(x.text)}</span></button>`).join('')}</div>` : ''}
+  <div class="card"><h3 class="sub-title">Tasks this month</h3>${tasks.length ? tasks.map((x) => `<button class="cal-li s-${x.state || 'open'}" data-act="log-open-day" data-v="${x.day}"><span class="cal-d">${dayLbl(x.day)}</span><span>${x.state === 'done' ? '×' : x.state === 'moved' ? '>' : '•'} ${esc(x.text)}</span></button>`).join('') : '<p class="muted small">No tasks this month yet. Add them in the Day view.</p>'}</div>`;
+}
+
+// ---- Trackers tab ----
+function screenTrackers(c) {
+  const t = today(), my = c.P[c.me];
+  if (!trackMonth) trackMonth = monthKeyOf(t);
+  const y = t.slice(0, 4);
+  // Year in Pixels: months as columns, days as rows
+  let grid = '<div class="yip-h"><span></span>' + 'JFMAMJJASOND'.split('').map((m) => `<span>${m}</span>`).join('') + '</div>';
+  for (let d = 1; d <= 31; d++) {
+    grid += `<div class="yip-r"><span class="yip-d">${d % 5 === 0 || d === 1 ? d : ''}</span>`;
+    for (let m = 1; m <= 12; m++) {
+      const mk = `${y}-${String(m).padStart(2, '0')}`;
+      if (d > daysIn(mk)) { grid += '<i class="na"></i>'; continue; }
+      const dk = `${mk}-${String(d).padStart(2, '0')}`, v = moodOf(dk);
+      grid += `<i class="${dk === t ? 'today' : ''}${dk > t ? ' fut' : ''}" style="${v ? `background:${moodC(v)}` : ''}"></i>`;
+    }
+    grid += '</div>';
+  }
+  const counts = MOODS.map((m) => Object.entries(data.settings.moods || {}).filter(([k, v]) => k.startsWith(y) && Number(v) === m.v).length);
+  // Habit table: quests done this month, one row each
+  const mk = trackMonth, n = daysIn(mk);
+  const qs = myQuests(), done = {};
+  for (const e of data.entries) {
+    if (e.kind !== 'earn' || !e.questId || (e.ts || 0) < resetTs()) continue;
+    if (e.who !== c.me && e.who !== 'both') continue;
+    const dk = e.day || dayKey(e.ts); if (monthKeyOf(dk) !== mk) continue;
+    ((done[e.questId] ||= {})[dk] = true);
+  }
+  const rows = qs.filter((q) => done[q.id]).concat(qs.filter((q) => !done[q.id]).slice(0, Math.max(0, 6 - qs.filter((q) => done[q.id]).length)));
+  const habit = rows.map((q) => {
+    const cnt = Object.keys(done[q.id] || {}).length;
+    return `<div class="ht-row"><div class="ht-l"><span>${esc(q.label)}</span><small>${cnt}/${n}</small></div><div class="ht-cells" style="--n:${n}">${Array.from({ length: n }, (_, i) => { const dk = `${mk}-${String(i + 1).padStart(2, '0')}`; return `<i class="${done[q.id]?.[dk] ? 'on' : ''}${dk === t ? ' today' : ''}"></i>`; }).join('')}</div></div>`;
+  }).join('');
+  return `<div class="title-row"><h2 class="screen-title">Trackers</h2>${gear()}</div>
+  <div class="card"><div class="tr-h"><h3 class="sub-title">How was today?</h3></div>${moodPicker(t)}</div>
+  <div class="card yip"><div class="tr-h"><h3 class="sub-title">Year in Pixels</h3><span class="muted small">${y}</span></div>
+    <div class="yip-g">${grid}</div>
+    <div class="yip-leg">${MOODS.map((m, i) => `<span><i style="background:${m.c}"></i>${m.t} <b>${counts[i]}</b></span>`).join('')}</div></div>
+  <div class="card"><div class="tr-h"><h3 class="sub-title">Habits</h3><span class="tr-mn"><button class="icon-btn" data-act="track-month" data-v="-1" aria-label="Previous month">${ICON(IC.left, 18)}</button><b>${esc(monthName(mk))}</b><button class="icon-btn" data-act="track-month" data-v="1" aria-label="Next month">${ICON(IC.right, 18)}</button></span></div>
+    ${habit || '<p class="muted small">Tap quests on the Today screen and they fill in here, day by day.</p>'}</div>
+  <div class="tr-links">
+    <button class="rf-stat" data-act="tab" data-tab="check"><span class="rf-ic sky">${ICON('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2"/>', 18)}</span><b>Check-in</b><small>${my.checkinToday ? 'done today' : 'sleep & screen time'}</small></button>
+    <button class="rf-stat" data-act="tab" data-tab="week"><span class="rf-ic blue">${ICON('<path d="M6 20V10M12 20V4M18 20v-7"/>', 18)}</span><b>Week</b><small>review & log</small></button>
+    <button class="rf-stat" data-act="tab" data-tab="badges"><span class="rf-ic gold">${catIcon('badges', 18)}</span><b>Badges</b><small>${plural(my.badges.reduce((a, b) => a + b.level, 0), 'level')}</small></button>
+    <button class="rf-stat" data-act="tab" data-tab="ranks"><span class="rf-ic violet">${RANKS[my.rank].r}</span><b>Ranks</b><small>${Math.max(0, my.xp)} XP</small></button>
+  </div>`;
+}
+
+// ---- Lists tab (collections) ----
+const DEFAULT_LISTS = [
+  ['books', '📚', 'Books to read'], ['watch', '🎬', 'To watch'], ['goals', '🎯', 'Goals'], ['wish', '🎁', 'Wishlist'], ['dump', '🧠', 'Brain dump'],
+];
+const listsAll = () => {
+  const m = data.settings.lists || {};
+  const base = DEFAULT_LISTS.filter(([id]) => !(m[id] && m[id].gone)).map(([id, icon, name]) => ({ id, icon, name, ...(m[id] || {}) }));
+  const extra = vals(m).filter((l) => !DEFAULT_LISTS.some(([id]) => id === l.id) && !l.gone);
+  return base.concat(extra.sort((a, b) => (a.ts || 0) - (b.ts || 0)));
+};
+const listItems = (lid) => vals(data.settings.litems).filter((x) => x.list === lid).sort((a, b) => (a.done - b.done) || ((a.ts || 0) - (b.ts || 0)));
+function screenLists(c) {
+  const ls = listsAll();
+  if (openList && ls.some((l) => l.id === openList)) {
+    const l = ls.find((x) => x.id === openList), items = listItems(l.id);
+    return `<div class="cat-head"><button class="icon-btn" data-act="list-close" aria-label="Back">${ICON(IC.left, 24)}</button><span class="cat-badge emoji">${esc(l.icon || '📝')}</span><div><h2 class="screen-title">${esc(l.name)}</h2><span class="muted small">${items.filter((x) => !x.done).length} open · ${items.filter((x) => x.done).length} done</span></div></div>
+    <form class="lg-form li-form" data-submit="litem-add" data-list="${esc(l.id)}" data-input="li-text"><input class="input" id="li-text" placeholder="Add to ${esc(l.name.toLowerCase())}…" autocomplete="off" maxlength="140"><button class="btn primary" type="submit" aria-label="Add">${ICON(IC.plus, 20)}</button></form>
+    <div class="card li-card">${items.length ? items.map((x) => `<div class="li-row${x.done ? ' done' : ''}"><button class="li-tick" data-act="litem-tick" data-id="${esc(x.id)}" aria-label="${x.done ? 'Mark not done' : 'Mark done'}">${x.done ? ICON(IC.check, 14) : ''}</button><span>${esc(x.text)}</span><button class="li-del" data-act="litem-del" data-id="${esc(x.id)}" aria-label="Delete">${ICON(IC.x, 16)}</button></div>`).join('') : '<p class="muted small">Empty for now.</p>'}</div>
+    <button class="link danger-link" data-act="list-del" data-id="${esc(l.id)}">Delete this list</button>`;
+  }
+  openList = null;
+  return `<div class="title-row"><h2 class="screen-title">Lists</h2>${gear()}</div>
+  <p class="muted small">Your collections: anything worth keeping in one place.</p>
+  <section class="ls-grid">${ls.map((l) => { const it = listItems(l.id); return `<button class="ls-card" data-act="list-open" data-id="${esc(l.id)}"><span class="ls-ic">${esc(l.icon || '📝')}</span><b>${esc(l.name)}</b><small>${it.filter((x) => !x.done).length} open${it.some((x) => x.done) ? ` · ${it.filter((x) => x.done).length} done` : ''}</small></button>`; }).join('')}</section>
+  <form class="lg-form" data-submit="list-new" data-input="ls-name"><input class="input" id="ls-name" placeholder="New list name…" autocomplete="off" maxlength="40"><button class="btn primary" type="submit" aria-label="Create list">${ICON(IC.plus, 20)}</button></form>`;
+}
+
+// ================= magis home: light turquoise, "daily challenge" layout =================
+const catDone = (my, qs) => qs.filter((q) => (my.todayCounts[q.id] || 0) >= Math.min(qmax(q), 1e9) || (qmax(q) === Infinity && my.todayCounts[q.id])).length;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const homeData = (c) => {
+  const my = c.P[c.me], th = c.P[c.them], i = my.rank, next = RANKS[i + 1];
+  const diff = my.week - th.week;
+  return {
+    my, th, i, next,
+    pct: next ? Math.max(0, Math.min(100, Math.round(((my.xp - RANKS[i].min) / (next.min - RANKS[i].min)) * 100))) : 100,
+    lead: diff < 0 ? `${-diff} behind. Your move!` : diff > 0 ? `${diff} ahead. Keep going!` : 'Dead even. Your move.',
+    qToday: Object.values(my.todayCounts).reduce((a, n) => a + n, 0),
+    water: waterOf(c.me), gs: catGroups(),
+  };
+};
+
+// ---- Reference style ("Daily challenge" app), in blue ----
+const NAV_IC = {
+  log: '<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M10 8h5M10 12h5M10 16h3"/>',
+  track: '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
+  lists: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/>',
+  home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+  check: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  us: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  shop: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>',
+  week: '<path d="M6 20V10M12 20V4M18 20v-7"/>',
+};
+const navIcon = (k) => `<svg class="nv-ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_IC[k] || ''}</svg>`;
+function refHome(c) {
+  const d = homeData(c), { my } = d;
+  const t = today(), now = new Date(), dow = (now.getDay() + 6) % 7;
+  const week = Array.from({ length: 7 }, (_, k) => dayKey(Date.now() + (k - dow) * 864e5));
+  const dn = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const active = (dk) => (my.earnByDay[dk] || 0) > 0 || !!my.checkinByDay[dk] || logItems(dk).length > 0;
+  const gs = d.gs; if (!gs.some(([k]) => k === homeCat)) homeCat = gs[0]?.[0] || 'body';
+  const qs = (gs.find(([k]) => k === homeCat) || [, []])[1];
+  const dateTxt = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+  const GOAL = 100, net = my.todayGain - my.todayLoss, pct = Math.max(0, Math.min(100, Math.round((Math.max(0, my.todayGain) / GOAL) * 100)));
+  const items = logItems(t), tasks = items.filter((x) => x.kind === 'task');
+  const hour = now.getHours(), hi = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  return `
+  <header class="rf-head">
+    <span class="rf-av">${esc(nameOf(c.me)[0].toUpperCase())}</span>
+    <div class="rf-hi"><b>${hi}, ${esc(nameOf(c.me))}</b><small>${esc(dateTxt)}</small></div>
+    <div class="head-right">${gear()}</div>
+  </header>
+  <section class="rf-hero">
+    <div class="rf-hero-txt">
+      <span class="rf-kick">Today</span>
+      <h2><span class="${net < 0 ? 'neg' : ''}">${net > 0 ? '+' : ''}${net}</span> <small>pts</small></h2>
+      <p>${my.todayLoss ? `+${my.todayGain} earned · <span class="neg">−${my.todayLoss}</span> debuffs` : `${plural(d.qToday, 'quest')} done · ${tasks.filter((x) => x.state === 'done').length}/${tasks.length} tasks`}</p>
+      <div class="rf-mini-stats"><span>🔥 ${plural(my.streak || 0, 'day')}</span><span>Week ${my.week}</span></div>
+    </div>
+    <div class="rf-ring" style="--p:${pct}" aria-label="Daily goal: ${Math.max(0, my.todayGain)} of ${GOAL} points"><span><b>${pct}%</b><small>of ${GOAL}</small></span></div>
+  </section>
+  <div class="card rf-mood"><span class="kicker">How's today going?</span>${moodPicker(t, 'sm')}</div>
+  <section class="rf-week" aria-label="This week">${week.map((dk, k) => {
+    const isToday = k === dow, done = active(dk), past = k < dow;
+    const m = moodOf(dk);
+    return `<button class="rf-day${isToday ? ' today' : ''}${done ? ' done' : ''}${past ? ' past' : ''}" data-act="log-open-day" data-v="${dk}" aria-label="${esc(longDay(dk))}"><span>${dn[k]}</span><i style="${m && !isToday ? `background:${moodC(m)};border-color:${moodC(m)}` : ''}">${done ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>' : isToday ? 'Today' : ''}</i></button>`;
+  }).join('')}</section>
+  ${my.checkinToday ? '' : `<button class="rf-check" data-act="tab" data-tab="check"><span><b>Morning check-in</b><small>Screen time, sleep, bed · up to +25</small></span><span class="rf-go">Start</span></button>`}
+  <div class="rf-sec"><b>Today's log</b><button class="rf-all" data-act="tab" data-tab="log">Journal <span>›</span></button></div>
+  <div class="card jr-log">${items.length ? items.slice(-6).map(logRow).join('') : '<p class="muted small jr-empty">Rapid log your day: tasks, events, notes.</p>'}</div>
+  ${logAddBar(t, 'home-log')}
+  <div class="rf-sec"><b>Quests</b><button class="rf-all" data-act="open-cat" data-v="${homeCat}">See all <span>›</span></button></div>
+  <div class="rf-chips">${gs.map(([k, list]) => `<button class="rf-chip${k === homeCat ? ' on' : ''}" data-act="home-cat" data-v="${k}">${CAT[k]} <small>${catDone(my, list)}/${list.length}</small></button>`).join('')}</div>
+  ${questList(c, qs)}
+  <div class="rf-sec"><b>Your stats</b></div>
+  <section class="rf-stats">
+    <button class="rf-stat" data-act="tab" data-tab="shop"><span class="rf-ic blue">💎</span><b>${my.bal}</b><small>pts to spend</small></button>
+    <button class="rf-stat" data-act="tab" data-tab="slips"><span class="rf-ic red">${catIcon('slips', 18)}</span><b>${my.todaySlips || 0}</b><small>debuffs today</small></button>
+    <button class="rf-stat" data-act="tab" data-tab="ranks"><span class="rf-ic violet">${RANKS[d.i].r}</span><b>${esc(rankName(d.i))}</b><small>${d.next ? `${d.next.min - my.xp} XP to ${d.next.r}` : 'Max rank'}</small></button>
+    <button class="rf-stat" data-act="tab" data-tab="check"><span class="rf-ic sky">💧</span><b>${litres(d.water)} L</b><small>of 2 L water</small></button>
+  </section>`;
+}
 function homeE1(c) {
+  return refHome(c);
+}
+function homeE1Battle(c) {
   const my = c.P[c.me], th = c.P[c.them];
   const diff = my.week - th.week;
   const bubble = diff < 0 ? `${-diff} behind. Not done yet!` : diff > 0 ? `${diff} ahead. Keep the pressure on!` : 'Dead even. Your move.';
@@ -306,7 +575,7 @@ const litres = (ml) => (ml / 1000).toFixed(ml % 1000 === 0 ? 0 : ml % 500 === 0 
 const glassSvg = (full) => `<svg class="glass${full ? ' full' : ''}" aria-hidden="true" width="22" height="28" viewBox="0 0 22 28"><path d="M3 3h16l-2.2 21.2a2 2 0 0 1-2 1.8H7.2a2 2 0 0 1-2-1.8z" class="g-body"/>${full ? '<path d="M4.1 9h13.8l-1.6 15a1.2 1.2 0 0 1-1.2 1.1H6.9a1.2 1.2 0 0 1-1.2-1.1z" class="g-water"/>' : ''}</svg>`;
 function waterCard(c) {
   const ml = waterOf(c.me), them = waterOf(c.them), glasses = Math.round(ml / GLASS_ML), done = ml >= WATER_GOAL;
-  const head = isD() ? 'Hydration' : '水 · WATER';
+  const head = isD() ? 'Hydration' : 'Water';
   return `<section class="card water${done ? ' done' : ''}" id="water" aria-label="Water today">
     <div class="w-top"><span class="kicker">${head}</span><span class="w-amt"><b>${litres(ml)}</b> / ${litres(WATER_GOAL)} L</span></div>
     <div class="w-glasses">${Array.from({ length: Math.max(8, glasses) }, (_, i) => glassSvg(i < glasses)).join('')}</div>
@@ -340,7 +609,7 @@ function homeD(c) {
 const PILL_COLS = ['#C9737F', '#8FA98A', '#9C8FC4', '#E0BE62', '#86A9C9', '#C98A5E', '#7FB8A6', '#D49AB8'];
 const hashId = (id) => [...String(id)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
 // ----- Training Arc: original pixel art (characters and RPG items), drawn as crisp SVG rects -----
-const PIX = {"sprites":{"magis":{"grid":["................","................",".....OOOOOO.....","....OHHHHHHO....","...OHHHHHhHHO...","...OHhHHHHHhO...","...OHSSSSSSHO...","...OSESSSSESO...","...OSsSSSSsSO...","...OSSSMMSSSO...","....OSSSSSSO....",".....OOSSOO.....","..OOTTTOOTTTOO..",".OTTTTTTTTTTTTO.","OTTTtTTTTTTtTTTO","OSSOtTTTTTTtOSSO","OSSOTTTTTTTTOSSO",".OOOTTTTTTTTOOO.","...OwwwwwwwwO...","...OPPPPPPPPO...","...OPPPppPPPO...","...OPPPOOPPPO...","...OPPPOOPPPO...","...OpppOOpppO...","...OFFFOOFFFO...","...OOOOO.OOOOO.."],"pal":{"O":"#383838","S":"#F3C9A2","s":"#D9A57E","E":"#2A2A2A","M":"#B8665A","H":"#F4D46A","h":"#CFA83C","T":"#9FD3F0","t":"#6FAED6","P":"#A0A0A8","p":"#7E7E88","w":"#D6D6DC","F":"#F2F2F2"}},"carm":{"grid":["................",".....OOOOOO.....","....OHHHlHHO....","...OHHHlHHHHO...","..OHHHlHHHHHcO..","..OHHhHHhHHhcO..","..OHhSShSShShO..","..OHSGGSSGGSHO..","..OHGEgGGgEGHO..","..OHbGGSSGGbHO..",".OHlSSSMMSSSlHO.",".OHHlSSSSSSlHHO.",".OHHHOSSSSOHHHO.",".OHlOWKKKKWOlHO.",".OHOWWWKKWWWOHO.",".OHOWWWWWWWCWOHO","..OWwWWWWWWwWO..","..OSwWWWWWWwSO..","..OSOWWWWWWOSO..","...O.OWWWWO.O...",".....ORRRRO.....",".....OPPPPO.....",".....OPOOPO.....",".....OPOOPO.....",".....OFOOFO.....",".....OOO.OOO...."],"pal":{"O":"#383838","S":"#F3C9A2","s":"#D9A57E","E":"#2A2A2A","M":"#D85A7A","H":"#7A4A2A","h":"#5A3218","l":"#A86E40","c":"#F08AB0","b":"#F4A8A8","G":"#8E5A5A","g":"#DDF1FA","W":"#FFFFFF","w":"#D6D6D6","K":"#F4A6C4","C":"#6FB7E0","R":"#C04870","P":"#4A4050","F":"#7A3A4A"}}},"items":{"potion":["....OOOO....","....OkkO....","....OkkO....","...OOGGOO...","...OGWGGO...","..OGAAAAGO..",".OAALAAAAaO.",".OALAAAAAaO.",".OAAAAAAAaO.",".OAAAAAAAaO.","..OaaaaaaO..","...OOOOOO..."],"berry":[".....OO.....","....OggO....","...OOgOO....","..OAAAAAO...",".OALAAAAaO..",".OALAAAAAaO.",".OAAAAAAAaO.",".OAAAAAAAaO.","..OAAAAAaO..","...OaaaaO...","....OOOO....","............"],"candy":["............","............","............","O.O.OOOO.O.O","OAOOALAAOOAO","OAAOLAAAOAAO","OAAOAAAaOAAO","OAOOAAaaOOAO","O.O.OOOO.O.O","............","............","............"],"scroll":["............","..OOOOOOOO..",".OkWkkkkkkO.",".OOOOOOOOOO.","..OPPPPPPO..","..OPAAAAPO..","..OPPPPPPO..","..OPAAAPPO..","..OPPPPPPO..",".OOOOOOOOOO.",".OkkkkkkkWO.","..OOOOOOOO.."],"gem":["............","............","...OOOOOO...","..OLLAAAaO..",".OLAAAAAAaO.",".OOOOOOOOOO.","..OAAAAAaO..","...OAAAaO...","....OAaO....",".....OO.....","............","............"],"egg":["....OOOO....","...OLLAAO...","..OLAAAAaO..","..OAAPAAaO..",".OAAPPAAAaO.",".OAAAAAPAaO.",".OAAAAAAAaO.",".OAPAAAAAaO.","..OAAAAAaO..","...OaaaaO...","....OOOO....","............"],"mug":["............","..OOOOOOO...",".OWWWWWWWO..",".OAAAAAAAOO.",".OALAAAAAOAO",".OALAAAAAO.O",".OAAAAAAAOAO",".OAAAAAAAOO.",".OaAAAAAaO..",".OaaaaaaaO..","..OOOOOOO...","............"],"chest":["............","............","..OOOOOOOO..",".OAAAAAAAAO.",".OALAAAAAaO.","OOOOOyyOOOOO","OAAAOyyOAAaO","OAAAAOOAAAaO","OAAAAAAAAAaO","OaaaaaaaaaaO","OOOOOOOOOOOO","............"],"book":["............",".OOOOOOOOO..",".OAAAAAAAOO.",".OALAAAAAOWO",".OAAWWWAAOWO",".OAAAAAAAOWO",".OAAAAAAAOWO",".OAAAAAAAOWO",".OaaaaaaaOWO",".OOOOOOOOOO.","............","............"]},"fixed":{"O":"#383838","k":"#A87040","G":"#CFE8F0","W":"#FFFFFF","P":"#F4EAC8","g":"#48A048","y":"#B8B8C0"},"colors":{"red":["#E0403A","#A82820","#FF9C90"],"orange":["#F08030","#B85818","#FFC090"],"yellow":["#F0C030","#B88E10","#FFE890"],"green":["#48B048","#2E7E2E","#A8E8A0"],"teal":["#38A8A0","#227A74","#A0E8E0"],"blue":["#3890F8","#2060B8","#A8D0FF"],"purple":["#8058D0","#583898","#C8B0F8"],"pink":["#E070A0","#A84878","#FFC0D8"],"brown":["#A87040","#784820","#E0B890"]}};
+const PIX = {"sprites":{"magis":{"grid":["................","................",".....OOOOOO.....","....OHHHHHHO....","...OHHHHHhHHO...","...OHhHHHHHhO...","...OHSSSSSSHO...","...OSESSSSESO...","...OSsSSSSsSO...","...OSSSMMSSSO...","....OSSSSSSO....",".....OOSSOO.....","..OOTTTOOTTTOO..",".OTTTTTTTTTTTTO.","OTTTtTTTTTTtTTTO","OSSOtTTTTTTtOSSO","OSSOTTTTTTTTOSSO",".OOOTTTTTTTTOOO.","...OwwwwwwwwO...","...OPPPPPPPPO...","...OPPPppPPPO...","...OPPPOOPPPO...","...OPPPOOPPPO...","...OpppOOpppO...","...OFFFOOFFFO...","...OOOOO.OOOOO.."],"pal":{"O":"#383838","S":"#F3C9A2","s":"#D9A57E","E":"#2A2A2A","M":"#B8665A","H":"#F4D46A","h":"#CFA83C","T":"#9FD3F0","t":"#6FAED6","P":"#A0A0A8","p":"#7E7E88","w":"#D6D6DC","F":"#F2F2F2"}},"carm":{"grid":["................",".....OOOOOO.....","....OHHHlHHO....","...OHHHlHHHHO...","..OHHHlHHHHHcO..","..OHHhHHhHHhcO..","..OHhSShSShShO..","..OHSOSSSSOSHO..","..OHSESSSSESHO..","..OHbSSSSSSbHO..",".OHlSSSMMSSSlHO.",".OHHlSSSSSSlHHO.",".OHHHOSSSSOHHHO.",".OHlOWKKKKWOlHO.",".OHOWWWKKWWWOHO.",".OHOWWWWWWWCWOHO","..OWwWWWWWWwWO..","..OSwWWWWWWwSO..","..OSOWWWWWWOSO..","...O.OWWWWO.O...",".....ORRRRO.....",".....OPPPPO.....",".....OPOOPO.....",".....OPOOPO.....",".....OFOOFO.....",".....OOO.OOO...."],"pal":{"O":"#383838","S":"#F3C9A2","s":"#D9A57E","E":"#2A2A2A","M":"#D85A7A","H":"#7A4A2A","h":"#5A3218","l":"#A86E40","c":"#F08AB0","b":"#F4A8A8","G":"#8E5A5A","g":"#DDF1FA","W":"#FFFFFF","w":"#D6D6D6","K":"#F4A6C4","C":"#6FB7E0","R":"#C04870","P":"#4A4050","F":"#7A3A4A"}}},"items":{"potion":["....OOOO....","....OkkO....","....OkkO....","...OOGGOO...","...OGWGGO...","..OGAAAAGO..",".OAALAAAAaO.",".OALAAAAAaO.",".OAAAAAAAaO.",".OAAAAAAAaO.","..OaaaaaaO..","...OOOOOO..."],"berry":[".....OO.....","....OggO....","...OOgOO....","..OAAAAAO...",".OALAAAAaO..",".OALAAAAAaO.",".OAAAAAAAaO.",".OAAAAAAAaO.","..OAAAAAaO..","...OaaaaO...","....OOOO....","............"],"candy":["............","............","............","O.O.OOOO.O.O","OAOOALAAOOAO","OAAOLAAAOAAO","OAAOAAAaOAAO","OAOOAAaaOOAO","O.O.OOOO.O.O","............","............","............"],"scroll":["............","..OOOOOOOO..",".OkWkkkkkkO.",".OOOOOOOOOO.","..OPPPPPPO..","..OPAAAAPO..","..OPPPPPPO..","..OPAAAPPO..","..OPPPPPPO..",".OOOOOOOOOO.",".OkkkkkkkWO.","..OOOOOOOO.."],"gem":["............","............","...OOOOOO...","..OLLAAAaO..",".OLAAAAAAaO.",".OOOOOOOOOO.","..OAAAAAaO..","...OAAAaO...","....OAaO....",".....OO.....","............","............"],"egg":["....OOOO....","...OLLAAO...","..OLAAAAaO..","..OAAPAAaO..",".OAAPPAAAaO.",".OAAAAAPAaO.",".OAAAAAAAaO.",".OAPAAAAAaO.","..OAAAAAaO..","...OaaaaO...","....OOOO....","............"],"mug":["............","..OOOOOOO...",".OWWWWWWWO..",".OAAAAAAAOO.",".OALAAAAAOAO",".OALAAAAAO.O",".OAAAAAAAOAO",".OAAAAAAAOO.",".OaAAAAAaO..",".OaaaaaaaO..","..OOOOOOO...","............"],"chest":["............","............","..OOOOOOOO..",".OAAAAAAAAO.",".OALAAAAAaO.","OOOOOyyOOOOO","OAAAOyyOAAaO","OAAAAOOAAAaO","OAAAAAAAAAaO","OaaaaaaaaaaO","OOOOOOOOOOOO","............"],"book":["............",".OOOOOOOOO..",".OAAAAAAAOO.",".OALAAAAAOWO",".OAAWWWAAOWO",".OAAAAAAAOWO",".OAAAAAAAOWO",".OAAAAAAAOWO",".OaaaaaaaOWO",".OOOOOOOOOO.","............","............"]},"fixed":{"O":"#383838","k":"#A87040","G":"#CFE8F0","W":"#FFFFFF","P":"#F4EAC8","g":"#48A048","y":"#B8B8C0"},"colors":{"red":["#E0403A","#A82820","#FF9C90"],"orange":["#F08030","#B85818","#FFC090"],"yellow":["#F0C030","#B88E10","#FFE890"],"green":["#48B048","#2E7E2E","#A8E8A0"],"teal":["#38A8A0","#227A74","#A0E8E0"],"blue":["#3890F8","#2060B8","#A8D0FF"],"purple":["#8058D0","#583898","#C8B0F8"],"pink":["#E070A0","#A84878","#FFC0D8"],"brown":["#A87040","#784820","#E0B890"]}};
 const pxSvg = (grid, pal, px, cls) => {
   let r = '';
   grid.forEach((row, y) => {
@@ -412,7 +681,7 @@ function screenCheck(c) {
   const chip = (field, val, label) => `<button class="chip${v[field] === val ? ' on' : ''}" data-act="ci-set" data-f="${field}" data-v="${val}" aria-pressed="${v[field] === val}"${ex ? ' disabled' : ''}>${label}</button>`;
   const toggle = (field, label) => `<button class="min-row" data-act="ci-toggle" data-f="${field}"${ex ? ' disabled' : ''}><span class="tick${v[field] ? ' ok' : ''}" aria-hidden="true">${v[field] ? '✓' : ''}</span><span>${label}</span></button>`;
   const r = checkinPoints(v, allow);
-  return `<h2 class="screen-title">${isD() ? 'Check-up' : 'CHECK-IN'}</h2>
+  return `<h2 class="screen-title">${isD() ? 'Check-up' : 'Check-in'}</h2>
   <div class="card">
     <h3 class="sub-title">${ex ? `Done today: ${signed(ex.pts)}` : 'Morning check-in'}</h3>
     <span class="field-l">Phone screen time yesterday (allowed ${fmtMin(allow)})</span>
@@ -441,9 +710,9 @@ function screenShop(c) {
   const groups = { food: 'Food', drinks: 'Drinks', fun: 'Downtime', unlock: 'Rank unlocks' };
   const html = Object.entries(groups).map(([g, title]) => {
     const ts = liveTreats().filter((t) => (t.group || 'fun') === g);
-    return ts.length ? `<div class="sec-title"><span>${title.toUpperCase()}</span></div><div class="tiles">${ts.map((t) => treatTile(t, c)).join('')}</div>` : '';
+    return ts.length ? `<div class="sec-title"><span>${isD() ? title.toUpperCase() : title}</span></div><div class="tiles">${ts.map((t) => treatTile(t, c)).join('')}</div>` : '';
   }).join('');
-  return `<h2 class="screen-title">${isD() ? 'The Shelf' : 'SHOP'}</h2>
+  return `<h2 class="screen-title">${isD() ? 'The Shelf' : 'Shop'}</h2>
   <p class="muted">You have <b>${my.bal}</b> pts. ${c.weekend ? 'Weekend prices are on.' : 'Cheaper on weekends.'}</p>
   ${html}`;
 }
@@ -451,7 +720,7 @@ const backHead = (icon, title, sub) => `<div class="cat-head"><button class="ico
 function screenSlips(c) {
   const my = c.P[c.me];
   const ts = liveTreats().filter((t) => t.slip);
-  return `${backHead('slips', isD() ? 'Side effects' : 'DEBUFFS', my.todayLoss ? `−${my.todayLoss} today` : 'Be honest. Planning it in the shop first is half the price.')}
+  return `${backHead('slips', isD() ? 'Side effects' : 'Debuffs', my.todayLoss ? `−${my.todayLoss} today` : 'Be honest. Planning it in the shop first is half the price.')}
   <div class="tiles">${ts.map((t) => treatTile(t, c, 'slip')).join('')}</div>
   <p class="muted small">Over the weekly limit, a ${isD() ? 'side effect' : 'debuff'} counts double.</p>`;
 }
@@ -508,7 +777,7 @@ function screenBadges(c) {
   const levels = my.badges.reduce((a, b) => a + b.level, 0), maxLv = my.badges.length * 5;
   const xp = my.badges.reduce((a, b) => a + b.earned, 0);
   const qName = (id) => (data.settings.quests || []).find((x) => x.id === id)?.label || (id === 'water' ? 'Water' : id);
-  return `${backHead('badges', isD() ? 'Badges' : 'BADGES', `${esc(nameOf(c.them))}: ${th.badges.reduce((a, b) => a + b.level, 0)} levels`)}
+  return `${backHead('badges', isD() ? 'Badges' : 'Badges', SOLO ? `${levels} level${levels === 1 ? '' : 's'} earned` : `${esc(nameOf(c.them))}: ${th.badges.reduce((a, b) => a + b.level, 0)} levels`)}
   <div class="bd-sum"><div><b>${levels}</b><span>of ${maxLv} levels</span></div><div><b>+${xp}</b><span>XP from badges</span></div></div>
   <p class="muted small">Each badge has 5 levels: bronze, silver, gold, platinum, diamond. Every level pays XP, and badges tied to quests give those quests +5% points per level.</p>
   <div class="bd-grid">${list.map((b) => {
@@ -525,7 +794,7 @@ function screenBadges(c) {
 }
 function screenRanks(c) {
   const my = c.P[c.me];
-  return `${backHead('rank', isD() ? 'Titles' : 'RANKS', `${Math.max(0, my.xp)} XP`)}
+  return `${backHead('rank', isD() ? 'Titles' : 'Ranks', `${Math.max(0, my.xp)} XP`)}
   <div class="list">${RANKS.map((r, i) => {
     const reached = my.rank >= i, current = my.rank === i;
     return `<div class="rank-row${reached ? ' reached' : ' locked'}${current ? ' current' : ''}"><span class="rank-big">${reached ? r.r : '?'}</span><span class="rank-txt"><b>${reached ? esc(rankName(i)) : '? ? ?'}${current ? ' · you' : ''}</b><small>${reached ? esc(r.perk) : 'Hidden until you reach it'}</small></span><span class="pts">${r.min}</span></div>`;
@@ -535,11 +804,11 @@ function screenRanks(c) {
 
 // ----- WEEK / Ledger: review, badges, history -----
 function screenWeek(c) {
-  if (!['review', 'meeting', 'history'].includes(weekSub)) weekSub = 'review';
-  const subs = { review: isD() ? 'Review' : 'REVIEW', meeting: isD() ? 'Meeting' : 'MEETING', history: isD() ? 'History' : 'LOG' };
+  if (!['review', 'meeting', 'history'].includes(weekSub) || (SOLO && weekSub === 'meeting')) weekSub = 'review';
+  const subs = SOLO ? { review: 'Review', history: 'History' } : { review: 'Review', meeting: 'Meeting', history: isD() ? 'History' : 'Log' };
   const body = { review: weekReview, meeting: weekMeeting, history: weekHistory }[weekSub](c);
-  return `<div class="title-row"><h2 class="screen-title">${isD() ? 'The Ledger' : 'WEEK'}</h2>${gear()}</div>
-  <div class="subtabs three">${Object.entries(subs).map(([k, v]) => `<button class="sub${weekSub === k ? ' on' : ''}" data-act="sub" data-v="${k}">${v}</button>`).join('')}</div>
+  return `<div class="title-row"><h2 class="screen-title">${isD() ? 'The Ledger' : 'Week'}</h2>${gear()}</div>
+  <div class="subtabs ${SOLO ? 'two' : 'three'}">${Object.entries(subs).map(([k, v]) => `<button class="sub${weekSub === k ? ' on' : ''}" data-act="sub" data-v="${k}">${v}</button>`).join('')}</div>
   ${body}`;
 }
 function weekReview(c) {
@@ -569,10 +838,35 @@ function weekReview(c) {
   const maxPts = Math.max(30, ...(me?.days || []).map((d) => Math.abs(d.pts)));
   const chart = me ? `<div class="card"><h3 class="sub-title">Your points per day</h3><div class="daychart">${me.days.map((d, i) => `<div class="dc-col"><span class="dc-v">${d.pts || ''}</span><div class="dc-bars"><i class="dc-a${d.pts < 0 ? ' neg' : ''}" style="height:${Math.min(100, (Math.abs(d.pts) / maxPts) * 100)}%"></i></div><span>${DAY_NAMES[i][0]}</span></div>`).join('')}</div></div>` : '';
   return `<div class="seg wrap">${recent.map((k) => `<button class="btn small${k === wk ? ' primary' : ''}" data-act="review-week" data-v="${k}">${label(k)}</button>`).join('')}</div>
-  <div class="card"><span class="kicker">${res ? 'RESULT' : 'IN PROGRESS'}</span><p class="line-text small">${res ? (res.champ ? `${esc(nameOf(res.champ))} won the week (+${CHAMP_BONUS}).` : 'A tie.') + (res.teamHit ? ` Team target hit: +${TEAM_BONUS} each.` : '') : `The week ends Sunday night. The winner gets +${CHAMP_BONUS}.${c.teamNow.on ? ` Together you're at ${c.teamNow.sum}/${c.teamNow.target}.` : ''}`}</p></div>
-  <div class="rv-grid">${col(c.me)}${col(c.them)}</div>
+  ${SOLO ? soloWeekCard(c, wk) : `<div class="card"><span class="kicker">${res ? 'RESULT' : 'IN PROGRESS'}</span><p class="line-text small">${res ? (res.champ ? `${esc(nameOf(res.champ))} won the week (+${CHAMP_BONUS}).` : 'A tie.') + (res.teamHit ? ` Team target hit: +${TEAM_BONUS} each.` : '') : `The week ends Sunday night. The winner gets +${CHAMP_BONUS}.${c.teamNow.on ? ` Together you're at ${c.teamNow.sum}/${c.teamNow.target}.` : ''}`}</p></div>
+  <div class="rv-grid">${col(c.me)}${col(c.them)}</div>`}
   ${chart}
   ${notes(c, wk)}`;
+}
+function soloWeekCard(c, wk) {
+  const w = c.P[c.me].weekStat[wk];
+  const days = Array.from({ length: 7 }, (_, i) => addDays(wk, i));
+  const its = vals(data.settings.bujo || {}).filter((x) => days.includes(x.day) && x.kind === 'task');
+  const done = its.filter((x) => x.state === 'done').length;
+  const ms = days.map((d) => (data.settings.moods || {})[d]).filter(Boolean);
+  const avg = ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : 0;
+  if (!w) return `<div class="card"><p class="muted small">Nothing logged this week yet.</p></div>`;
+  const total = Object.values(w.quests).reduce((a, b) => a + b, 0);
+  const qLabel = Object.fromEntries((data.settings.quests || []).map((q) => [q.id, q.label]));
+  const top = Object.entries(w.quests).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const slipNames = w.slips.map((id) => data.settings.treats.find((t) => t.id === id)?.label || id);
+  const avgScreen = w.screenN ? Math.round(w.screenSum / w.screenN) : null;
+  const avgSleep = w.sleepN ? (w.sleepSum / w.sleepN).toFixed(1) : null;
+  const pts = c.P[c.me].weekly[wk] || 0;
+  return `<div class="card sw-card">
+    <div class="sw-top"><div><span class="kicker">${wk === c.thisWeek ? 'THIS WEEK SO FAR' : 'WEEK TOTAL'}</span><b class="sw-pts${pts < 0 ? ' neg' : ''}">${signed(pts)} <small>pts</small></b></div>
+    ${ms.length ? `<span class="sw-mood" style="--mc:${MOODS[Math.round(avg) - 1].c}">${MOODS[Math.round(avg) - 1].e}<small>avg mood</small></span>` : ''}</div>
+    <div class="sw-grid">
+      <span><b>${total}</b>quests</span><span><b>${done}/${its.length}</b>tasks</span><span><b>${w.checkins}/7</b>check-ins</span><span class="${slipNames.length ? 'minus' : ''}"><b>${slipNames.length}</b>debuffs</span>
+    </div>
+    ${top.length ? `<p class="muted small">Most done: ${top.map(([id, n]) => `${esc(qLabel[id] || id)} ×${n}`).join(', ')}</p>` : ''}
+    <p class="muted small">Screen ${avgScreen != null ? fmtMin(avgScreen) + ' avg' : '–'} · Sleep ${avgSleep != null ? avgSleep + 'h avg' : '–'}${slipNames.length ? ` · <span class="minus">${esc(slipNames.join(', '))}</span>` : ''}</p>
+  </div>`;
 }
 function notes(c, wk) {
   const w = c.P[c.me].weekStat[wk];
@@ -588,10 +882,10 @@ function notes(c, wk) {
   if (w.checkins && w.bed < Math.ceil(w.checkins / 2)) out.push('Bedtimes were all over the place. A fixed bedtime helps sleep more than extra hours do.');
   if (w.checkins < 4) out.push('Fewer than 4 check-ins. They take 10 seconds and are worth up to +25.');
   const together = Object.entries(w.quests).filter(([id]) => (data.settings.quests || []).find((q) => q.id === id)?.cat === 'us' || id === 'meeting').reduce((a, [, n]) => a + n, 0);
-  if (!together) out.push('Nothing done together this week. Try one new thing as a couple: novelty is what keeps it fun.');
-  if (wk === c.thisWeek && !meetingsOf().some((m) => weekOfDay(m.day || dayKey(m.ts)) === wk) && parseDay(c.today).getDay() % 6 === 0) out.push('Weekend: a good time for the weekly meeting (Week → Meeting).');
+  if (!together && !SOLO) out.push('Nothing done together this week. Try one new thing as a couple: novelty is what keeps it fun.');
+  if (!SOLO && wk === c.thisWeek && !meetingsOf().some((m) => weekOfDay(m.day || dayKey(m.ts)) === wk) && parseDay(c.today).getDay() % 6 === 0) out.push('Weekend: a good time for the weekly meeting (Week → Meeting).');
   if (!out.length) out.push('Strong week. Same again.');
-  return `<div class="card"><h3 class="sub-title">${isD() ? 'Pharmacist\'s notes' : 'SENSEI\'S NOTES'}</h3>${out.map((t) => `<div class="sugg"><span>${esc(t)}</span></div>`).join('')}</div>`;
+  return `<div class="card"><h3 class="sub-title">${isD() ? 'Pharmacist\'s notes' : 'Coach\'s notes'}</h3>${out.map((t) => `<div class="sugg"><span>${esc(t)}</span></div>`).join('')}</div>`;
 }
 function weekHistory(c) {
   const resetAt = Number(data.settings.resetAt) || 0;
@@ -649,14 +943,18 @@ function screenRules() {
     ['Tasks', `Errands and chores go in Together → Tasks, with a date, who does it and how often it repeats. Planning the week's meals went with a more varied, better diet in a study of 40,000 adults.`],
     ['Goals and if-then plans', `Shared goals have a number and a date, and you add progress as you go: monitoring progress made reaching goals more likely, more so when it was written down or shared. Give a quest an if-then plan ("If it's 7:30 after breakfast, then I…"): across 94 studies these plans had a medium-to-large effect on follow-through. A new habit took about 66 days on average to become automatic, and missing a single day didn't break it.`],
     ['The weekly meeting', `Once a week, 20 minutes: what went well, what you appreciated, one thing to improve, and a plan. A short yearly relationship check-up improved intimacy and lowered distress in a 215-couple trial; this is a lighter weekly version. Worth +${MEETING_PTS} each. With a team target on, your two scores also count together for +${TEAM_BONUS} each.`],
+    ['Journal', 'The Journal tab is a rapid log in bullet-journal style: • a task, ○ an event, – a note. Tick a task when it\'s done, star what matters, and push what didn\'t happen to tomorrow with →. Open tasks from earlier days show up for you to carry over, so nothing slips through. Trackers has a mood for each day (Year in Pixels) and a habit table built from your quests; Lists keeps books, films, goals and anything else.'],
     ['Ranks & badges', 'XP is everything earned minus debuffs / side effects (planned treats don\'t cost XP). Ranks raise your quest points and unlock bigger treats. Badges have 5 levels (bronze, silver, gold, platinum, diamond): each level pays XP once, and a badge tied to quests adds +5% points to them per level, up to +25% at level V.'],
   ];
+  const SOLO_RULES = ['Versus', 'Together', 'Pause', 'The weekly meeting'];
+  if (SOLO) for (let i = rules.length - 1; i >= 0; i--) if (SOLO_RULES.includes(rules[i][0])) rules.splice(i, 1);
+  if (SOLO) { const t = rules.find((r) => r[0] === 'Tasks'); if (t) t[1] = 'Errands go in the Journal as tasks. Planning the week\'s meals went with a more varied, better diet in a study of 40,000 adults.'; const g = rules.find((r) => r[0] === 'Goals and if-then plans'); if (g) g[1] = g[1].replace('Shared goals', 'Goals').replace(', more so when it was written down or shared', ', more so when it was written down'); }
   const ranks = RANKS.map((r, i) => `<div class="item static"><span class="item-main">${r.r} · ${esc(rankName(i))}<small>${esc(r.perk)}</small></span><span class="pts">${r.min}</span></div>`).join('');
-  return `<div class="title-row"><h2 class="screen-title">${isD() ? 'The Formulary' : 'RULEBOOK'}</h2>${gear()}</div>
+  return `<div class="title-row"><h2 class="screen-title">${isD() ? 'The Formulary' : 'Rulebook'}</h2>${gear()}</div>
   ${rules.map(([t, b]) => `<div class="card"><h3 class="sub-title">${t}</h3><p class="rule">${b}</p></div>`).join('')}
   <h3 class="sub-title">Ranks</h3><div class="list">${ranks}</div>
   <h3 class="sub-title">Sources</h3>
-  <ul class="sources">${SOURCES.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></li>`).join('')}</ul>
+  <ul class="sources">${SOURCES.filter(([t]) => !SOLO || !/partner|couple|Marriage|gratitude|Gottman/i.test(t)).map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></li>`).join('')}</ul>
   <p class="muted small">This is a motivation tool, not medical advice.</p>`;
 }
 
@@ -670,10 +968,10 @@ function screenSettings() {
   const chip = (field, val, label) => `<button class="chip${newQ[field] === val ? ' on' : ''}" data-act="nq-set" data-f="${field}" data-v="${val}" aria-pressed="${newQ[field] === val}">${label}</button>`;
   const so = soundOpts();
   const mode = data.mode;
-  const modeText = mode === 'shared'
+  const modeText = SOLO && mode === 'shared' ? '<b>Saved online.</b> Your journal lives with this page, so it\'s the same on every device you open it on.' : mode === 'shared'
     ? `<b>Shared.</b> Your data lives with this page, so you both see the same thing from your own phones. To let ${esc(nameOf(other(prefs.me)))} log things too, share the page with them with edit access (Contributor or Editor).`
-    : mode === 'synced' ? '<b>Synced</b> through your own server.' : '<b>This phone only.</b> Nothing is shared with your partner in this mode.';
-  return `<h2 class="screen-title">${isD() ? 'Settings' : 'SETUP'}</h2>
+    : mode === 'synced' ? '<b>Synced</b> through your own server.' : '<b>This phone only.</b> Your journal is saved on this phone.';
+  return `<h2 class="screen-title">${isD() ? 'Settings' : 'Settings'}</h2>
   <div class="card">
     <h3 class="sub-title">Sync</h3>
     <p class="muted small">${modeText}${data.status === 'error' ? ' <span class="minus">Can\'t reach the shared data right now; changes may not save.</span>' : ''}</p>
@@ -685,16 +983,16 @@ function screenSettings() {
     ${so.on ? `<span class="field-l">Volume</span><div class="chips">${[[0.3, 'Quiet'], [0.6, 'Normal'], [1, 'Loud']].map(([v, l]) => `<button class="chip${so.vol === v ? ' on' : ''}" data-act="snd-vol" data-v="${v}" aria-pressed="${so.vol === v}">${l}</button>`).join('')}</div>
     <span class="field-l">Quiet at night (22:00 to 07:00)</span><div class="chips"><button class="chip${so.night ? ' on' : ''}" data-act="snd-night" data-v="1" aria-pressed="${!!so.night}">On</button><button class="chip${!so.night ? ' on' : ''}" data-act="snd-night" data-v="0" aria-pressed="${!so.night}">Off</button></div>
     <button class="btn" data-act="snd-test">Play a sample</button>` : ''}
-    <p class="muted small">${isD() ? 'The Apothecary plays soft bells and paper.' : 'Training Arc plays punchy hits and fanfares.'} Sounds follow the silent switch on iPhone${so.on && quietNow() ? ', and stay off now because it is night' : ''}.</p>
+    <p class="muted small">${SOLO ? 'Soft taps and chimes.' : isD() ? 'The Apothecary plays soft bells and paper.' : 'Training Arc plays punchy hits and fanfares.'} Sounds follow the silent switch on iPhone${so.on && quietNow() ? ', and stay off now because it is night' : ''}.</p>
   </div>
   <div class="card">
     <h3 class="sub-title">Quests, treats and plans</h3>
-    <p class="muted small">Rename, re-price, hide, add if-then plans or make a quest count for both of you.</p>
+    <p class="muted small">Rename, re-price, hide or add if-then plans${SOLO ? '' : ' or make a quest count for both of you'}.</p>
     <button class="btn" data-act="tab" data-tab="manage">Edit quests and treats →</button>
   </div>
   ${synced ? `<div class="card">
     <h3 class="sub-title">Notifications</h3>
-    <p class="muted small">10:00 check-in reminder, 21:00 nudge if you haven't logged anything, Sunday 19:00 review, and an alert when ${esc(nameOf(other(prefs.me)))} logs something. Only works in the app opened from the home screen icon.</p>
+    <p class="muted small">10:00 check-in reminder, 21:00 nudge if you haven't logged anything, Sunday 19:00 review${SOLO ? '' : `, and an alert when ${esc(nameOf(other(prefs.me)))} logs something`}. Only works in the app opened from the home screen icon.</p>
     <p class="muted small">${!synced ? 'Needs the synced version.' : myTokens ? `On (${myTokens} device${myTokens > 1 ? 's' : ''}).` : 'Off on this phone.'}</p>
     <button class="btn" data-act="push-on"${synced ? '' : ' disabled'}>Turn on notifications</button>
   </div>
@@ -718,7 +1016,7 @@ function screenSettings() {
     <p class="muted small">Copy everything (settings, tasks, goals, history) as text, and paste it back to restore.</p>
     <div class="seg"><button class="btn" data-act="backup-copy">Copy backup</button><button class="btn" data-act="backup-restore">Restore</button></div>
   </div>
-  <div class="card">
+  ${SOLO ? `<div class="card"><h3 class="sub-title">Rules</h3><button class="link" data-act="tab" data-tab="rules">How the points work →</button></div>` : `<div class="card">
     <h3 class="sub-title">This phone</h3>
     <div class="seg">
       <button class="btn${theme() === 'e1' ? ' primary' : ''}" data-act="theme" data-theme="e1">Training Arc look</button>
@@ -726,11 +1024,11 @@ function screenSettings() {
     </div>
     ${synced ? '' : `<button class="btn" data-act="switch-side">Switch to ${esc(nameOf(other(prefs.me)))}'s side${mode === 'shared' ? '' : ' (demo only)'}</button>`}
     <button class="link" data-act="tab" data-tab="rules">How the points work →</button>
-  </div>
+  </div>`}
   <div class="card">
-    <h3 class="sub-title">${mode === 'shared' ? 'This phone' : 'Pairing'}</h3>
-    ${mode === 'shared' ? '' : `<p class="code">${esc(prefs.code)}</p>
-    <button class="btn" data-act="copy" data-v="${esc(prefs.code)}">Copy pairing code</button>`}
+    <h3 class="sub-title">${SOLO ? 'Other devices' : mode === 'shared' ? 'This phone' : 'Pairing'}</h3>
+    ${mode === 'shared' ? '' : `${SOLO ? '<p class="muted small">Open the journal on another device with this sync code.</p>' : ''}<p class="code">${esc(prefs.code)}</p>
+    <button class="btn" data-act="copy" data-v="${esc(prefs.code)}">Copy ${SOLO ? 'sync' : 'pairing'} code</button>`}
     <button class="btn danger" data-act="reset">Log out this phone</button>
   </div>`;
 }
@@ -840,7 +1138,7 @@ function checkinCard(c) {
   if (c.P[c.me].checkinToday) return '';
   return `<button class="ci-card" data-act="tab" data-tab="check">
     <span class="ci-ic" aria-hidden="true">${isD() ? '℞' : '朝'}</span>
-    <span class="ci-txt"><b>${isD() ? 'Morning check-up' : 'MORNING CHECK-IN'}</b><small>Screen time, sleep, bed · 10 seconds · up to +25</small></span>
+    <span class="ci-txt"><b>${isD() ? 'Morning check-up' : 'Morning check-in'}</b><small>Screen time, sleep, bed · 10 seconds · up to +25</small></span>
     <span class="go">›</span></button>`;
 }
 function todayCard(c) {
@@ -883,9 +1181,9 @@ function todayCard(c) {
 // ================= Together: tasks, goals, notes =================
 function screenUs(c) {
   if (!['tasks', 'list', 'goals', 'notes'].includes(usSub)) usSub = 'tasks';
-  const subs = isD() ? { tasks: 'Errands', list: 'List', goals: 'Goals', notes: 'Notes' } : { tasks: 'TASKS', list: 'LIST', goals: 'GOALS', notes: 'NOTES' };
+  const subs = isD() ? { tasks: 'Errands', list: 'List', goals: 'Goals', notes: 'Notes' } : { tasks: 'Tasks', list: 'List', goals: 'Goals', notes: 'Notes' };
   const body = { tasks: usTasks, list: usList, goals: usGoals, notes: usNotes }[usSub](c);
-  return `<div class="title-row"><h2 class="screen-title">${isD() ? 'Together' : 'US'}</h2>${gear()}</div>
+  return `<div class="title-row"><h2 class="screen-title">${isD() ? 'Together' : 'Us'}</h2>${gear()}</div>
   <div class="subtabs four">${Object.entries(subs).map(([k, v]) => `<button class="sub${usSub === k ? ' on' : ''}" data-act="us-sub" data-v="${k}">${v}${k === 'notes' && usSub !== 'notes' && unseenNotes() ? ' •' : ''}</button>`).join('')}</div>
   ${body}`;
 }
@@ -1024,7 +1322,7 @@ function weekMeeting(c) {
   const past = meetingsOf().filter((m) => m !== held).slice(0, 8);
   const show = (m) => MEET_FIELDS.filter(([k]) => m.meeting[k]).map(([k, q]) => `<p class="small"><b>${esc(q)}</b><br>${esc(m.meeting[k])}</p>`).join('') || '<p class="muted small">No notes.</p>';
   const form = held ? `<div class="card"><span class="kicker">HELD ${esc(shortDay(held.day || dayKey(held.ts)).toUpperCase())} · +${held.pts} EACH</span>${show(held)}</div>`
-    : `<div class="card"><h3 class="sub-title">${isD() ? 'Weekly consultation' : 'WEEKLY MEETING'}</h3>
+    : `<div class="card"><h3 class="sub-title">${isD() ? 'Weekly consultation' : 'Weekly meeting'}</h3>
       <p class="muted small">20 minutes, once a week, phones away. Start with what went well. Worth +${MEETING_PTS} each.</p>
       ${MEET_FIELDS.map(([k, q, ph]) => `<label class="field"><span>${esc(q)}</span><textarea class="input" rows="2" data-draft="meet-${k}" id="meet-${k}" maxlength="400" placeholder="${esc(ph)}">${esc(drafts['meet-' + k] || '')}</textarea></label>`).join('')}
       <button class="btn primary wide" data-act="meet-save">Save the meeting</button></div>`;
@@ -1049,8 +1347,8 @@ function screenManage() {
   return `<div class="cat-head"><button class="icon-btn" data-act="tab" data-tab="settings" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div><h2 class="screen-title">${isD() ? 'Edit the formulary' : 'EDIT QUESTS'}</h2><span class="muted small">Changes show on both phones.</span></div></div>
   <button class="btn primary wide" data-act="q-edit" data-id="">+ New quest</button>
   <p class="muted small">Tip: give a quest an if-then plan ("If it's 7:30 after breakfast, then I…"). Across 94 studies, plans like that made people clearly more likely to follow through.</p>
-  ${['body', 'mind', 'care', 'home', 'us', 'other'].map((k) => { const g = qs.filter((q) => (CAT_ORDER_KEY(q.cat)) === k); return g.length ? `<h3 class="day">${CAT[k]}</h3><div class="list">${g.map(qRow).join('')}</div>` : ''; }).join('')}
-  <div class="sec-title"><span>${isD() ? 'THE SHELF' : 'SHOP'}</span></div>
+  ${['body', 'mind', 'care', 'home', 'us', 'other'].filter((k) => !(SOLO && k === 'us')).map((k) => { const g = qs.filter((q) => (CAT_ORDER_KEY(q.cat)) === k); return g.length ? `<h3 class="day">${CAT[k]}</h3><div class="list">${g.map(qRow).join('')}</div>` : ''; }).join('')}
+  <div class="sec-title"><span>${isD() ? 'THE SHELF' : 'Shop'}</span></div>
   <button class="btn wide" data-act="tr-edit" data-id="">+ New treat</button>
   <div class="list">${ts.map(tRow).join('')}</div>`;
 }
@@ -1139,7 +1437,7 @@ function questModal(q) {
     <span class="field-l">Points</span>${chipGroup('pts', [[3, '+3'], [5, '+5'], [10, '+10'], [15, '+15'], [20, '+20']], q.pts)}
     <span class="field-l">Counts for rank (times a day)</span>${chipGroup('max', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [0, 'No cap']], maxSel)}
     <span class="field-l">For</span>${chipGroup('for', [['both', 'Both of us'], [prefs.me, nameOf(prefs.me)], [other(prefs.me), nameOf(other(prefs.me))], ['joint', 'Together (one tap, both score)']], q.joint ? 'joint' : q.for || 'both')}
-    <span class="field-l">Group</span>${chipGroup('cat', ['body', 'mind', 'care', 'home', 'us'].map((k) => [k, CAT[k]]), CAT_ORDER_KEY(q.cat) === 'other' ? 'home' : CAT_ORDER_KEY(q.cat))}`,
+    <span class="field-l">Group</span>${chipGroup('cat', ['body', 'mind', 'care', 'home', ...(SOLO ? [] : ['us'])].map((k) => [k, CAT[k]]), CAT_ORDER_KEY(q.cat) === 'other' ? 'home' : CAT_ORDER_KEY(q.cat))}`,
   actions: [
     ...(isNew ? [{ label: 'Cancel' }] : q.custom
       ? [{ label: 'Delete', danger: true, run: () => { store.updateSettings({ quests: data.settings.quests.filter((x) => x.id !== q.id) }); toast('Quest deleted'); } }]
@@ -1185,7 +1483,7 @@ function saveTreat(id, patch) { store.updateSettings({ treats: (data.settings.tr
 
 // ================= onboarding =================
 function renderOnboarding() {
-  document.body.dataset.theme = onboard.me === 'p2' ? 'd' : 'e1';
+  document.body.dataset.theme = 'e1';
   const synced = !!window.FIREBASE_CONFIG;
   let body = '';
   if (onboard.step === 'side' && backend === 'shared' && onboard.names === undefined) {
@@ -1196,17 +1494,16 @@ function renderOnboarding() {
   // In a shared space that already exists, picking a side joins it.
   const act = backend === 'shared' && onboard.names ? 'ob-who' : 'ob-side';
   if (onboard.step === 'side') {
-    body = `<h1 class="ob-title">Power Couple</h1>
-      <p class="muted">Habits, chores, bills, goals and a friendly rivalry, for the two of you. Tap quests to earn points and spend them on treats. Who's holding this phone?</p>
-      <button class="ob-card e1card" data-act="${act}" data-me="p1"><b>${NAMES.p1}</b><span>Training Arc</span></button>
-      <button class="ob-card dcard" data-act="${act}" data-me="p2"><b>${NAMES.p2}</b><span>The Apothecary</span></button>`;
+    body = `<h1 class="ob-title">Hello, ${NAMES.p1}</h1>
+      <p class="muted">Your bullet journal: a daily log, a calendar, mood and habit trackers, your lists, and points for the good stuff (minus points for the foods you're avoiding).</p>
+      <button class="btn primary wide ob-start" data-act="${act}" data-me="p1">Start my journal</button>`;
   } else {
-    body = `<h1 class="ob-title">Your shared space</h1>
-      <p class="muted">${synced ? 'One of you creates the space, the other joins with its pairing code.' : 'Demo mode: data stays on this phone.'}</p>
-      <button class="btn primary wide" data-act="ob-create">Create a new space</button>
-      <div class="or">or join your partner's</div>
-      <input class="input" id="ob-code" placeholder="Pairing code" value="${esc(onboard.joinCode)}" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Pairing code">
-      <button class="btn wide" data-act="ob-join">Join with code</button>
+    body = `<h1 class="ob-title">Your journal</h1>
+      <p class="muted">${synced ? 'Create it here, or use its sync code from Settings on your other device.' : 'Demo mode: data stays on this phone.'}</p>
+      <button class="btn primary wide" data-act="ob-create">Create my journal</button>
+      <div class="or">or continue one from another device</div>
+      <input class="input" id="ob-code" placeholder="Sync code" value="${esc(onboard.joinCode)}" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Sync code">
+      <button class="btn wide" data-act="ob-join">Continue with code</button>
       <button class="link" data-act="ob-back" data-step="side">← Back</button>`;
   }
   $app.innerHTML = `<div class="onboard">${body}</div>`;
@@ -1269,20 +1566,21 @@ function toast(msg, undo) {
 
 // ================= server calls =================
 function notifyPartner(body) {
-  if (data?.mode !== 'synced') return;
-  fetch('/.netlify/functions/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: prefs.code, who: prefs.me, title: 'Power Couple', body }) }).catch(() => {});
+  if (SOLO || data?.mode !== 'synced') return; // nobody else to tell in the single-person journal
+  fetch('/.netlify/functions/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: prefs.code, who: prefs.me, title: 'magis journal', body }) }).catch(() => {});
 }
 function widgetScript() {
-  return `// Power Couple widget for Scriptable
+  return `// magis journal widget for Scriptable
 const URL = "${location.origin}/.netlify/functions/summary?code=${prefs.code}&who=${prefs.me}";
 const d = await new Request(URL).loadJSON();
 const w = new ListWidget();
-w.backgroundColor = new Color("${isD() ? '#F6EEE9' : '#0B0B0B'}");
-const ink = new Color("${isD() ? '#3B2A2E' : '#F2F2F2'}"), acc = new Color("${isD() ? '#A2475E' : '#FFFFFF'}");
+w.backgroundColor = new Color("${SOLO ? '#EFF9FC' : isD() ? '#F6EEE9' : '#0B0B0B'}");
+const ink = new Color("${SOLO ? '#0F2E3D' : isD() ? '#3B2A2E' : '#F2F2F2'}"), acc = new Color("${SOLO ? '#0F8FAD' : isD() ? '#A2475E' : '#FFFFFF'}");
 const t = w.addText(d.title); t.font = Font.boldSystemFont(12); t.textColor = acc;
 w.addSpacer(6);
-const s = w.addText(d.me.week + "  vs  " + d.them.week); s.font = Font.boldSystemFont(22); s.textColor = ink;
-const n = w.addText(d.me.name + " · " + d.them.name); n.font = Font.systemFont(11); n.textColor = ink;
+${SOLO ? `const s = w.addText((d.me.today > 0 ? "+" : "") + d.me.today + " today"); s.font = Font.boldSystemFont(22); s.textColor = ink;
+const n = w.addText("Week " + d.me.week + " pts · 🔥 " + d.me.streak + " days"); n.font = Font.systemFont(11); n.textColor = ink;` : `const s = w.addText(d.me.week + "  vs  " + d.them.week); s.font = Font.boldSystemFont(22); s.textColor = ink;
+const n = w.addText(d.me.name + " · " + d.them.name); n.font = Font.systemFont(11); n.textColor = ink;`}
 w.addSpacer(6);
 const b = w.addText("Rank " + d.me.rank + " · " + d.me.balance + " pts · today " + d.me.today); b.font = Font.systemFont(11); b.textColor = ink;
 if (d.me.water != null) {
@@ -1312,6 +1610,49 @@ async function addEntry(e, msg, alert, snd) {
 }
 
 const actions = {
+  'home-cat': (d) => { homeCat = d.v; render(); },
+  // ---- journal ----
+  'mood-set': (d) => { const v = Number(d.v); store.patchMap('moods', d.day, moodOf(d.day) === v ? null : v); sound('tap'); },
+  'log-kind': (d) => { logKind = d.v; render(); },
+  'log-add': (d) => {
+    if (!d.text) return;
+    const id = uid();
+    store.patchMap('bujo', id, { day: d.day, kind: logKind, text: d.text.slice(0, 140), state: 'open', ts: Date.now() });
+    sound('tap');
+  },
+  'log-tick': (d) => { const x = data.settings.bujo?.[d.id]; if (!x) return; const done = x.state !== 'done'; store.patchMap('bujo', d.id, { ...x, state: done ? 'done' : 'open' }); sound(done ? 'log' : 'undo'); },
+  'log-pri': (d) => { const x = data.settings.bujo?.[d.id]; if (x) store.patchMap('bujo', d.id, { ...x, pri: !x.pri }); },
+  'log-move': (d) => {
+    const x = data.settings.bujo?.[d.id]; if (!x) return;
+    store.patchMap('bujo', d.id, { ...x, state: 'moved' });
+    store.patchMap('bujo', uid(), { day: addDays(x.day, 1), kind: 'task', text: x.text, pri: !!x.pri, state: 'open', ts: Date.now() });
+    toast('Moved to tomorrow'); sound('tap');
+  },
+  'log-del': (d) => { const x = data.settings.bujo?.[d.id]; if (!x) return; store.patchMap('bujo', d.id, null); toast('Deleted', () => store.patchMap('bujo', d.id, x)); },
+  'log-migrate': () => {
+    const t = today(), xs = openBefore(t);
+    for (const x of xs) { store.patchMap('bujo', x.id, { ...x, state: 'moved' }); store.patchMap('bujo', uid(), { day: t, kind: 'task', text: x.text, pri: !!x.pri, state: 'open', ts: Date.now() }); }
+    toast(`${plural(xs.length, 'task')} moved to today`); sound('log');
+  },
+  'log-view': (d) => { logView = d.v; render(); },
+  'log-day': (d) => { logDay = d.v === 'today' ? today() : addDays(logDay || today(), Number(d.v)); render(); },
+  'log-open-day': (d) => { logDay = d.v; logView = 'day'; tab = 'log'; render(); window.scrollTo(0, 0); },
+  'cal-month': (d) => { calMonth = addMonths(calMonth || monthKeyOf(today()), Number(d.v)); render(); },
+  'track-month': (d) => { trackMonth = addMonths(trackMonth || monthKeyOf(today()), Number(d.v)); render(); },
+  // ---- lists ----
+  'list-open': (d) => { openList = d.id; render(); window.scrollTo(0, 0); },
+  'list-close': () => { openList = null; render(); },
+  'list-new': (d) => { if (!d.text) return; const id = uid(); store.patchMap('lists', id, { name: d.text.slice(0, 40), icon: '📝', ts: Date.now() }); openList = id; sound('tap'); },
+  'list-del': (d) => {
+    const l = listsAll().find((x) => x.id === d.id); if (!l) return;
+    if (!confirmDelete(`Delete "${l.name}" and its items?`)) return;
+    for (const x of listItems(d.id)) store.patchMap('litems', x.id, null);
+    store.patchMap('lists', d.id, DEFAULT_LISTS.some(([id]) => id === d.id) ? { gone: true } : null);
+    openList = null; render();
+  },
+  'litem-add': (d) => { if (!d.text) return; store.patchMap('litems', uid(), { list: d.list, text: d.text.slice(0, 140), done: false, ts: Date.now() }); sound('tap'); },
+  'litem-tick': (d) => { const x = data.settings.litems?.[d.id]; if (x) { store.patchMap('litems', d.id, { ...x, done: !x.done }); sound(x.done ? 'undo' : 'log'); } },
+  'litem-del': (d) => { const x = data.settings.litems?.[d.id]; if (!x) return; store.patchMap('litems', d.id, null); toast('Deleted', () => store.patchMap('litems', d.id, x)); },
   'meal-edit': (d) => mealModal(d.day),
   tab: (d) => { if (tab !== d.tab) sound('nav'); tab = d.tab; render(); window.scrollTo(0, 0); },
   sub: (d) => { weekSub = d.v; sound('tap'); render(); },
@@ -1402,7 +1743,7 @@ const actions = {
     try {
       if (!('serviceWorker' in navigator)) throw new Error('Open the app from the home screen icon first.');
       const perm = await Notification.requestPermission();
-      if (perm !== 'granted') throw new Error('Notifications were not allowed. Turn them on in iPhone Settings → Notifications → Power Couple.');
+      if (perm !== 'granted') throw new Error('Notifications were not allowed. Turn them on in iPhone Settings → Notifications → magis journal.');
       const reg = await navigator.serviceWorker.ready;
       await store.savePushToken(prefs.me, reg);
       toast('Notifications are on for this phone');
@@ -1412,7 +1753,7 @@ const actions = {
   'copy-widget': () => copyText(widgetScript(), 'Widget script copied. Paste it into Scriptable.'),
   theme: (d) => { prefs.theme = d.theme; savePrefs(); render(); },
   'switch-side': () => { prefs.me = other(prefs.me); prefs.theme = prefs.me === 'p2' ? 'd' : 'e1'; savePrefs(); tab = 'home'; render(); },
-  reset: () => openModal({ title: 'Log out this phone?', body: `<p>${backend === 'shared' ? 'Your shared data stays safe. Open the page again and pick who you are.' : 'Your shared data stays safe. You can rejoin with the pairing code.'}</p>`,
+  reset: () => openModal({ title: 'Log out this phone?', body: `<p>${SOLO ? 'Your journal stays safe. You can come back with your sync code.' : backend === 'shared' ? 'Your shared data stays safe. Open the page again and pick who you are.' : 'Your shared data stays safe. You can rejoin with the pairing code.'}</p>`,
     actions: [{ label: 'Cancel' }, { label: 'Log out', danger: true, run: () => { localStorage.removeItem(PREFS_KEY); location.hash = ''; location.reload(); } }] }),
   'us-sub': (d) => { usSub = d.v; render(); },
   'go-us': (d) => { usSub = d.v; tab = 'us'; render(); window.scrollTo(0, 0); },
@@ -1543,7 +1884,7 @@ const actions = {
   'backup-restore': () => openModal({ title: 'Restore a backup', body: '<p class="muted small">Paste a backup. Nothing you have now is changed or removed: whatever is in the backup but missing here is added back.</p><textarea class="input" id="bk-text" rows="6" spellcheck="false"></textarea>',
     actions: [{ label: 'Cancel' }, { label: 'Restore', primary: true, run: () => {
       let b; try { b = JSON.parse(fieldVal('bk-text')); } catch { toast('That isn\'t a backup'); sound('error'); return false; }
-      if (!b || b.app !== 'power-couple' || !Array.isArray(b.entries) || !b.settings) { toast('That isn\'t a Power Couple backup'); sound('error'); return false; }
+      if (!b || b.app !== 'power-couple' || !Array.isArray(b.entries) || !b.settings) { toast('That isn\'t a magis journal backup'); sound('error'); return false; }
       const have = new Set(data.entries.map((e) => e.id));
       const add = b.entries.filter((e) => e && e.id && !have.has(e.id));
       store.addEntries(add);
@@ -1593,6 +1934,19 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $modal.f
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target?.id === 'list-text') { e.preventDefault(); actions['list-add'](); } });
 document.addEventListener('input', (e) => { const k = e.target?.dataset?.draft; if (k) drafts[k] = e.target.value; });
 
+// Journal forms: Enter or the + button submits; the text comes from the form's input.
+$app.addEventListener('submit', (e) => {
+  const f = e.target.closest('form[data-submit]');
+  if (!f) return;
+  e.preventDefault();
+  const inp = f.querySelector('input');
+  const fn = actions[f.dataset.submit];
+  if (!fn) return;
+  const id = inp?.id;
+  fn({ ...f.dataset, text: (inp?.value || '').trim() });
+  if (inp) { inp.value = ''; inp.blur(); } // the screen only redraws once the field lets go
+  setTimeout(() => { if (id) document.getElementById(id)?.focus({ preventScroll: true }); }, 60);
+});
 $app.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || !$app.contains(el) || el.disabled) return;

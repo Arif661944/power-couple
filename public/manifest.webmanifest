@@ -1,11 +1,11 @@
 {
-  "name": "Power Couple",
-  "short_name": "Power Couple",
+  "name": "magis journal",
+  "short_name": "journal",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0D1117",
-  "theme_color": "#0D1117",
+  "background_color": "#EFF9FC",
+  "theme_color": "#EFF9FC",
   "icons": [
     { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" },

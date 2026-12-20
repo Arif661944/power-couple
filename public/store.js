@@ -99,7 +99,8 @@ export const DEFAULT_TREATS = () => [
 ];
 
 export const DEFAULT_SETTINGS = () => ({
-  version: 10,
+  version: 11,
+  solo: true,
   createdAt: Date.now(),
   resetAt: 0,
   names: { p1: '', p2: '' },
@@ -121,19 +122,21 @@ export const DEFAULT_SETTINGS = () => ({
 // v8: Together quests, shared tasks & goals, team target
 // v9: long-distance Together quests, full chore lists for living alone (Home, Self-care, Mind)
 // v10: more points, daily XP caps on every quest, water moved to its own tracker, fewer chores
+// v11: single-person bullet journal (no partner, no weekly winner)
 export function migrateSettings(s) {
-  if (s && s.version >= 10) return null;
-  if (s && s.version === 9) return toV10(s);
-  if (s && s.version === 8) return toV10(toV9(s));
-  if (s && s.version === 7) return toV10(toV9(toV8(s)));
-  if (s && s.version === 6) return toV10(toV9(toV8({ ...s, version: 7, quests: trimMind(s.quests || []) })));
+  if (s && s.version >= 11) return null;
+  if (s && s.version === 10) return toV11(s);
+  if (s && s.version === 9) return toV11(toV10(s));
+  if (s && s.version === 8) return toV11(toV10(toV9(s)));
+  if (s && s.version === 7) return toV11(toV10(toV9(toV8(s))));
+  if (s && s.version === 6) return toV11(toV10(toV9(toV8({ ...s, version: 7, quests: trimMind(s.quests || []) }))));
   if (s && (s.version === 4 || s.version === 5)) {
     const defs = DEFAULT_QUESTS();
     const mind = defs.filter((q) => q.cat === 'mind');
     const kept = (s.quests || []).filter((q) => q.id !== 'japanese' && (q.custom || q.cat !== 'mind'));
     const customMind = (s.quests || []).filter((q) => q.custom && q.cat === 'mind');
     const quests = [...kept.filter((q) => q.cat === 'body'), ...mind, ...customMind, ...kept.filter((q) => q.cat !== 'body' && !(q.custom && q.cat === 'mind'))];
-    return toV10(toV9(toV8({ ...s, version: 7, quests: trimMind(quests), treats: s.version === 4 ? DEFAULT_TREATS() : s.treats })));
+    return toV11(toV10(toV9(toV8({ ...s, version: 7, quests: trimMind(quests), treats: s.version === 4 ? DEFAULT_TREATS() : s.treats }))));
   }
   const d = DEFAULT_SETTINGS();
   const now = Date.now();
@@ -161,6 +164,8 @@ function toV9(s) {
   out.push(...old.filter((q) => !['body', 'mind', 'care', 'home', 'us'].includes(key(q))));
   return { ...s, version: 9, quests: out };
 }
+
+function toV11(s) { return { ...s, version: 11, solo: true }; }
 
 // New points and daily XP caps for the built-in quests; drops the removed ones. Custom quests stay as they are.
 const V10_DROP = ['voicenote', 'goodnight', 'water', 'windows', 'clean', 'plants', 'bills'];

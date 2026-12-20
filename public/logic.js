@@ -62,6 +62,8 @@ const sumQ = (ids) => (S) => ids.reduce((a, id) => a + (S.questCount[id] || 0), 
 // Each badge has 5 levels (tiers = the count needed for each). Every level pays its XP once, and a badge
 // tied to quests adds +5% points per level to those quests (level V: +25%). desc: {n} = the next goal.
 export const BADGE_BONUS = 0.05;
+// Badges that only make sense for two people; hidden in the single-person journal.
+const SOLO_SKIP = ['champ', 'team10', 'team4', 'goal1', 'meet4'];
 export const LEVEL_NAMES = ['', 'I', 'II', 'III', 'IV', 'V'];
 export const ACHIEVEMENTS = [
   { id: 'first', icon: 'spark', name: 'On the board', desc: 'Log {n} quests', xp: 10, tiers: [1, 50, 200, 500, 1000], count: (S) => S.questsTotal },
@@ -214,7 +216,7 @@ export function compute(settings, allEntries, me, now = Date.now()) {
     if (wk >= thisWeek) continue;
     const a = P.p1.weekly[wk] || 0, b = P.p2.weekly[wk] || 0;
     const champ = a > b ? 'p1' : b > a ? 'p2' : null;
-    if (champ) { P[champ].xp += CHAMP_BONUS; P[champ].bal += CHAMP_BONUS; P[champ].champWins++; }
+    if (champ && !settings.solo) { P[champ].xp += CHAMP_BONUS; P[champ].bal += CHAMP_BONUS; P[champ].champWins++; } // no weekly winner in the single-person journal
     // Team target: counts only from the week it was switched on.
     const teamHit = !!(teamTarget && team.since && wk >= team.since && a + b >= teamTarget);
     if (teamHit) for (const who of ['p1', 'p2']) { P[who].xp += TEAM_BONUS; P[who].bal += TEAM_BONUS; P[who].teamWins++; }
@@ -242,7 +244,7 @@ export function compute(settings, allEntries, me, now = Date.now()) {
     };
     const mine = new Set((settings.quests || []).filter((x) => x.for === 'both' || x.for === who || !x.for).map((x) => x.id));
     p.qBonus = {};
-    p.badges = ACHIEVEMENTS.filter((a) => !a.quest || mine.has(a.quest)).map((a) => {
+    p.badges = ACHIEVEMENTS.filter((a) => (!a.quest || mine.has(a.quest)) && !(settings.solo && SOLO_SKIP.includes(a.id))).map((a) => {
       const cur = Math.max(0, a.count(S) || 0);
       const level = a.tiers.filter((t) => cur >= t).length, maxed = level >= a.tiers.length;
       const goal = maxed ? a.tiers[a.tiers.length - 1] : a.tiers[level];
